@@ -5,6 +5,8 @@ import { environment } from '../../../environments/environment';
  * Endpoints implementados en el Backend Real (Spring Boot - 40%).
  */
 const REAL_BACKEND_ROUTES = [
+  '/users',
+  '/authentication',
   '/farms',
   '/parcels',
   '/fumigation-areas',
@@ -20,7 +22,7 @@ const REAL_BACKEND_ROUTES = [
 /**
  * Interceptor Híbrido:
  * - Desvía las peticiones del 40% (Fincas, Parcelas, Drones, Reportes) al Backend Real en Spring Boot.
- * - Desvía el resto (Autenticación, Misiones, Agroquímicos, Incidentes) al Fake API / Mock.
+ * - Desvía el resto (Misiones, Agroquímicos, Incidentes) al Fake API / Mock.
  * - Adapta parámetros requeridos por Spring Boot (como ownerId o polígonos GeoJSON).
  */
 export const hybridApiInterceptor: HttpInterceptorFn = (req, next) => {

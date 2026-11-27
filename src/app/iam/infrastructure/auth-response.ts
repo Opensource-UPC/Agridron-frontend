@@ -1,7 +1,10 @@
+/**
+ * Response returned by POST /api/v1/authentication/sign-in.
+ * It carries the authenticated user identity and the JWT bearer token.
+ */
 export interface AuthResponse {
     id: number;
     username: string;
-    email: string;
-    role: string;
-    token?: string;
+    roles: string[];
+    token: string;
 }
