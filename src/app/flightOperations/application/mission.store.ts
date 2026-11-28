@@ -47,17 +47,21 @@ export class MissionStore {
 
     private readonly loadingSignal = signal<boolean>(false);
 
-    /**
-     - Readonly signal indicating if data is loading
-     */
-    readonly loading = this.loadingSignal.asReadonly();
-
     private readonly errorSignal = signal<string | null>(null);
 
     /**
-     - Readonly signal for the current error message
+     * Loading state, exposed as a callable because the templates use `store.loading()`.
      */
-    readonly error = this.errorSignal.asReadonly();
+    loading(): boolean {
+        return this.loadingSignal();
+    }
+
+    /**
+     * Current error message, exposed as a callable because the templates use `store.error()`.
+     */
+    error(): string | null {
+        return this.errorSignal();
+    }
 
     /**
      - Creates an instance of MissionStore and loads initial data

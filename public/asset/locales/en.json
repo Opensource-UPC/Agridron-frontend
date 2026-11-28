@@ -317,6 +317,9 @@
     "form": {
       "new-title": "New mission",
       "edit-title": "Edit mission",
+      "title": "Mission title",
+      "titlePlaceholder": "e.g. Mission - North plot",
+      "nozzle": "Nozzle",
       "requestedDate": "Date and time",
       "parcel": "Parcel",
       "agrochemical": "Agrochemical",

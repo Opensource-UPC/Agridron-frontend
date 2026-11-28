@@ -58,6 +58,7 @@ export class MissionForm implements OnInit {
     readonly parcels = this.parcelStore.parcels;
     readonly crops = this.cropStore.crops;
     readonly drones = this.droneStore.drones;
+    readonly nozzles = this.droneStore.nozzles;
     readonly agrochemicals = this.agrochemicalStore.agrochemicals;
 
     /** Drones that can be assigned: the ones out of service by a fault are excluded (DR-006). */
@@ -87,11 +88,13 @@ export class MissionForm implements OnInit {
 
     /** Reactive Form structure */
     form = this.fb.group({
+        title: new FormControl<string>(''),
         farmId: new FormControl<number | null>(null, { validators: [Validators.required] }),
         parcelId: new FormControl<number | null>(null, { validators: [Validators.required] }),
         date: new FormControl<string>(new Date().toISOString().slice(0, 10), { nonNullable: true, validators: [Validators.required] }),
         time: new FormControl<string>('08:00', { nonNullable: true, validators: [Validators.required] }),
         droneId: new FormControl<number | null>(null, { validators: [Validators.required] }),
+        nozzleId: new FormControl<number | null>(1, { validators: [Validators.required, Validators.min(1)] }),
         agrochemicalId: new FormControl<number | null>(null, { validators: [Validators.required] }),
         sprayRate: new FormControl<number | null>(2.0, { validators: [Validators.required, Validators.min(0.1)] }),
         flightHeight: new FormControl<number | null>(3, { validators: [Validators.min(1)] }),
@@ -162,7 +165,7 @@ export class MissionForm implements OnInit {
         const step = this.activeStep();
         const value = this.formValue();
         if (step === 1) return Boolean(value.farmId && value.parcelId);
-        if (step === 2) return Boolean(value.date && value.time && this.selectedDrone()?.canBeAssignedToMission());
+        if (step === 2) return Boolean(value.date && value.time && value.nozzleId && this.selectedDrone()?.canBeAssignedToMission());
         if (step === 3) return Boolean(value.agrochemicalId && this.form.controls.sprayRate.valid);
         return true;
     });
@@ -203,11 +206,13 @@ export class MissionForm implements OnInit {
         const timeStr = `${pad(reqDate.getHours())}:${pad(reqDate.getMinutes())}`;
 
         this.form.patchValue({
+            title: mission.title,
             farmId: parcel?.farmId ?? null,
             parcelId: mission.parcelId,
             date: dateStr,
             time: timeStr,
             droneId: mission.droneId,
+            nozzleId: mission.nozzleId ?? 1,
             agrochemicalId: mission.agrochemicalId,
             flightHeight: mission.flightHeight ?? 3,
             flightSpeed: mission.flightSpeed ?? 5,
@@ -225,12 +230,19 @@ export class MissionForm implements OnInit {
             const parcelsOfFarm = this.parcels().filter(p => Number(p.farmId) === Number(firstFarm.id));
             if (parcelsOfFarm.length > 0) {
                 this.form.get('parcelId')?.setValue(parcelsOfFarm[0].id);
+                if (!this.form.get('title')?.value) {
+                    this.form.get('title')?.setValue(`Misión - ${parcelsOfFarm[0].name}`);
+                }
             }
         }
 
-        // Auto-select first drone if available
+        // Auto-select first drone if available and reuse the nozzle installed on it.
         if (this.availableDrones().length > 0 && !this.form.get('droneId')?.value) {
-            this.form.get('droneId')?.setValue(this.availableDrones()[0].id);
+            const firstDrone = this.availableDrones()[0];
+            this.form.get('droneId')?.setValue(firstDrone.id);
+            if (firstDrone.nozzleId) {
+                this.form.get('nozzleId')?.setValue(firstDrone.nozzleId);
+            }
         }
 
         // Auto-select first agrochemical if available
@@ -244,8 +256,28 @@ export class MissionForm implements OnInit {
         const matchingParcels = this.parcels().filter(p => Number(p.farmId) === Number(farmId));
         if (matchingParcels.length > 0) {
             this.form.get('parcelId')?.setValue(matchingParcels[0].id);
+            this.onParcelChange();
         } else {
             this.form.get('parcelId')?.setValue(null);
+        }
+    }
+
+    /** Suggests a title from the selected parcel when the user has not written one. */
+    onParcelChange(): void {
+        if (this.form.get('title')?.value?.trim()) return;
+        const parcelId = Number(this.form.get('parcelId')?.value);
+        const parcel = this.parcels().find(p => Number(p.id) === parcelId);
+        if (parcel) {
+            this.form.get('title')?.setValue(`Misión - ${parcel.name}`);
+        }
+    }
+
+    /** Uses the nozzle currently installed on the selected drone. */
+    onDroneChange(): void {
+        const droneId = Number(this.form.get('droneId')?.value);
+        const drone = this.drones().find(d => Number(d.id) === droneId);
+        if (drone?.nozzleId) {
+            this.form.get('nozzleId')?.setValue(drone.nozzleId);
         }
     }
 
@@ -288,11 +320,14 @@ export class MissionForm implements OnInit {
 
         const val = this.form.value;
         const dateTimeStr = `${val.date}T${val.time || '08:00'}:00`;
-        const requestedDate = new Date(dateTimeStr);
+        const scheduledAt = new Date(dateTimeStr);
+        const parcel = this.selectedParcel();
+        const title = (val.title ?? '').trim() || `Misión - ${parcel?.name ?? `lote ${val.parcelId}`}`;
+        const nozzleId = Number(val.nozzleId) || this.selectedDrone()?.nozzleId || 1;
 
         const mission = new Mission(
             this.missionId ?? 0,
-            requestedDate,
+            scheduledAt,
             Number(val.parcelId),
             Number(val.agrochemicalId),
             Number(val.droneId),
@@ -301,8 +336,12 @@ export class MissionForm implements OnInit {
             val.flightSpeed ? Number(val.flightSpeed) : 5,
             val.sprayRate ? Number(val.sprayRate) : 2.0,
             Number(val.overlap ?? 20), // ?? keeps a valid 0; only an empty value becomes 20
-            MissionStatus.PLANNED
+            MissionStatus.SCHEDULED
         );
+        mission.title = title;
+        mission.description = val.notes?.trim() || null;
+        mission.nozzleId = nozzleId;
+        mission.scheduledAt = scheduledAt;
 
         try {
             if (this.isEdit) {

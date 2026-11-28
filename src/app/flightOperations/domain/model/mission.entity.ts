@@ -13,6 +13,11 @@ export class Mission {
     #overlap!: number | null;
     #status!: MissionStatus | null;
 
+    // Fields required by the current backend contract (V301).
+    #title: string = '';
+    #description: string | null = null;
+    #nozzleId: number = 1;
+
     constructor(id: number, requestedDate: Date | null, parcelId: number, agrochemicalId: number, droneId: number, operatorId: number, flightHeight: number | null, flightSpeed: number | null, sprayRate: number | null, overlap: number | null, status: MissionStatus) {
         this.#id = id;
         this.#requestedDate = requestedDate;
@@ -41,6 +46,39 @@ export class Mission {
 
     set requestedDate(value: Date | null) {
         this.#requestedDate = value;
+    }
+
+    /** Backend field name for the planned start time; kept as an alias of requestedDate. */
+    get scheduledAt(): Date | null {
+        return this.#requestedDate;
+    }
+
+    set scheduledAt(value: Date | null) {
+        this.#requestedDate = value;
+    }
+
+    get title(): string {
+        return this.#title;
+    }
+
+    set title(value: string) {
+        this.#title = value;
+    }
+
+    get description(): string | null {
+        return this.#description;
+    }
+
+    set description(value: string | null) {
+        this.#description = value;
+    }
+
+    get nozzleId(): number {
+        return this.#nozzleId;
+    }
+
+    set nozzleId(value: number) {
+        this.#nozzleId = value;
     }
 
     get parcelId(): number {
@@ -117,11 +155,13 @@ export class Mission {
 
     /** MI-006: a mission can be edited (rescheduled) only while it has not started. */
     canBeEdited(): boolean {
-        return this.#status === MissionStatus.PLANNED || this.#status === MissionStatus.AUTHORIZED;
+        return this.#status === MissionStatus.SCHEDULED
+            || this.#status === MissionStatus.PLANNED
+            || this.#status === MissionStatus.AUTHORIZED;
     }
 
     authorize(): void { if (this.#status === MissionStatus.PLANNED) this.#status = MissionStatus.AUTHORIZED; }
-    start(): void     { if (this.#status === MissionStatus.AUTHORIZED) this.#status = MissionStatus.IN_PROGRESS; }
+    start(): void     { if (this.#status === MissionStatus.SCHEDULED || this.#status === MissionStatus.AUTHORIZED) this.#status = MissionStatus.IN_PROGRESS; }
     pause(): void     { if (this.#status === MissionStatus.IN_PROGRESS) this.#status = MissionStatus.PAUSED; }
     resume(): void    { if (this.#status === MissionStatus.PAUSED) this.#status = MissionStatus.IN_PROGRESS; }
     complete(): void  { if (this.#status === MissionStatus.IN_PROGRESS) this.#status = MissionStatus.COMPLETED; }
