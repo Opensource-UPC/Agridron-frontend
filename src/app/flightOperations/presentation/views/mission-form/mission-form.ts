@@ -20,6 +20,10 @@ import {AuthenticationService} from '../../../../iam/application/authentication.
 import {Mission} from '../../../domain/model/mission.entity';
 import {MissionStatus} from '../../../domain/model/mission-status.enum';
 import {DroneStatus} from '../../../../InventoryResourceManagement/domain/model/drone-status';
+import {WeatherService} from '../../../../weather-integration/application/weather-service';
+import {WeatherCondition} from '../../../../weather-integration/domain/model/weather-condition.entity';
+import {WeatherWidget} from '../../../../shared/presentation/components/weather-widget/weather-widget';
+import {blockingAlerts} from '../../mission.weather';
 
 /**
  * Multi-step wizard form matching the Vue design for creating and editing missions.
@@ -36,7 +40,8 @@ import {DroneStatus} from '../../../../InventoryResourceManagement/domain/model/
         MatFormFieldModule,
         MatInputModule,
         MatSelectModule,
-        PolygonMap
+        PolygonMap,
+        WeatherWidget
     ],
     templateUrl: './mission-form.html',
     styleUrl: './mission-form.css'
@@ -47,6 +52,7 @@ export class MissionForm implements OnInit {
     private readonly router = inject(Router);
     private readonly store = inject(MissionStore);
     private readonly auth = inject(AuthenticationService);
+    private readonly weatherService = inject(WeatherService);
     private readonly farmStore = inject(FarmStore);
     private readonly parcelStore = inject(ParcelStore);
     private readonly cropStore = inject(CropStore);
@@ -172,6 +178,31 @@ export class MissionForm implements OnInit {
         return this.agrochemicals().find(a => Number(a.id) === Number(agroId)) ?? null;
     });
 
+    /** Weather at the selected parcel, shown in the mission summary (CL-001 / CL-002). */
+    readonly weather = signal<WeatherCondition | null>(null);
+    readonly weatherLoading = signal(false);
+    readonly weatherFailed = signal(false);
+
+    /** Requests the weather at the center of the selected parcel. */
+    showWeather(): void {
+        const parcel = this.selectedParcel();
+        if (!parcel) return;
+        const {latitude, longitude} = parcel.centroid();
+        this.weatherLoading.set(true);
+        this.weatherFailed.set(false);
+        this.weatherService.getWeatherAt(latitude, longitude, parcel.name).subscribe({
+            next: condition => {
+                this.weather.set(condition);
+                this.weatherLoading.set(false);
+            },
+            error: () => {
+                this.weather.set(null);
+                this.weatherFailed.set(true);
+                this.weatherLoading.set(false);
+            }
+        });
+    }
+
     /** Formatted date & time string for summary */
     readonly summaryDateTime = computed(() => {
         const date = this.formValue().date;
@@ -259,6 +290,9 @@ export class MissionForm implements OnInit {
             }
         }
 
+        // Show the weather of the auto-selected parcel in the summary (CL-001 / CL-002).
+        this.showWeather();
+
         // Auto-select first drone if available and reuse the nozzle installed on it.
         if (this.availableDrones().length > 0 && !this.form.get('droneId')?.value) {
             const firstDrone = this.availableDrones()[0];
@@ -288,12 +322,12 @@ export class MissionForm implements OnInit {
 
     /** Suggests a title from the selected parcel when the user has not written one. */
     onParcelChange(): void {
-        if (this.form.get('title')?.value?.trim()) return;
         const parcelId = Number(this.form.get('parcelId')?.value);
         const parcel = this.parcels().find(p => Number(p.id) === parcelId);
-        if (parcel) {
+        if (parcel && !this.form.get('title')?.value?.trim()) {
             this.form.get('title')?.setValue(`Misión - ${parcel.name}`);
         }
+        this.showWeather();
     }
 
     /** Uses the nozzle currently installed on the selected drone. */
@@ -400,6 +434,31 @@ export class MissionForm implements OnInit {
             return;
         }
 
+        // Business rule (CL-002): a mission cannot be created when blocking weather alerts exist.
+        if (!parcel) {
+            this.feedbackMessage.set('No se pudo determinar la ubicación de la parcela para revisar el clima.');
+            this.saving.set(false);
+            return;
+        }
+        const {latitude, longitude} = parcel.centroid();
+        this.weatherService.getWeatherAt(latitude, longitude, parcel.name).subscribe({
+            next: weather => {
+                const alerts = blockingAlerts(weather);
+                if (alerts.length > 0) {
+                    this.feedbackMessage.set(alerts[0].message);
+                    this.saving.set(false);
+                    return;
+                }
+                this.sendMission(mission);
+            },
+            error: () => {
+                this.feedbackMessage.set('No se pudo verificar las condiciones climáticas. No se creo la mision.');
+                this.saving.set(false);
+            }
+        });
+    }
+
+    private sendMission(mission: Mission): void {
         this.store.addMission(mission).subscribe({
             next: () => {
                 this.saving.set(false);

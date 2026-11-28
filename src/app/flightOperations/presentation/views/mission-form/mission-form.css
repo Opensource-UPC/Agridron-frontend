@@ -219,6 +219,30 @@
   background: var(--agd-color-surface);
 }
 
+.mission-form__weather {
+  display: flex;
+  flex-direction: column;
+  gap: var(--agd-space-1);
+}
+
+.mission-form__weather-error,
+.mission-form__weather-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--agd-space-1);
+  margin: 0;
+  padding: var(--agd-space-2);
+  border-radius: var(--agd-radius-card);
+  background: var(--agd-alert-high-bg);
+  color: var(--agd-alert-high);
+  font-size: var(--agd-font-size-label);
+}
+
+.mission-form__weather-loading {
+  background: var(--agd-color-background);
+  color: var(--agd-color-text-muted);
+}
+
 /* Responsive */
 
 @media (max-width: 1199px) {

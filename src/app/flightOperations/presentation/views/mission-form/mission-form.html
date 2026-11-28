@@ -200,6 +200,18 @@
           <div><dt>{{ 'mission.summary.agrochemical' | translate }}</dt><dd>{{ selectedAgrochemical()?.name || '—' }}</dd></div>
         </dl>
       </div>
+
+      <p class="mission-form__summary-title">{{ 'weather.title' | translate }}</p>
+      @if (weatherFailed()) {
+        <p class="mission-form__weather-error" role="alert">
+          <mat-icon svgIcon="agd:alert" aria-hidden="true"/>
+          <span>{{ 'parcel.detail.weather.unavailable' | translate }}</span>
+        </p>
+      } @else if (weather(); as condition) {
+        <app-weather-widget [condition]="condition"/>
+      } @else {
+        <p class="mission-form__weather-loading" role="status">{{ 'weather.loading' | translate }}</p>
+      }
     </aside>
   </div>
 </section>
