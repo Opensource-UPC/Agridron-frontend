@@ -1,13 +1,14 @@
 export const environment = {
   production: false,
-  AgriDronProviderApiBaseUrl: 'http://api-gateway',
+  // Relative prefix so the Angular dev-server proxy injects the backend URL and avoids CORS.
+  AgriDronProviderApiBaseUrl: '/api-gateway',
 
   /**
    * 🟢 BACKEND REAL (40%): Endpoints desplegados en Spring Boot.
-   * Cambia esta URL por la URL real de tu backend desplegado en Render u otro servicio.
-   * (Si estuvieras probando con Spring Boot local en tu máquina, usarías: 'http://localhost:8080/api/v1')
+   * En desarrollo se usa la ruta relativa `/api/v1`, que `proxy.conf.json` redirige al backend
+   * para evitar el bloqueo CORS de `localhost:4200`.
    */
-  realBackendApiUrl: 'https://os-agridronbackend.onrender.com/api/v1',
+  realBackendApiUrl: '/api/v1',
 
   /**
    * 🟡 FAKE API (60%): Endpoints simulados (Misiones, IAM/Usuarios, etc.).

@@ -20,6 +20,10 @@
       <mat-card-actions class="mission-detail__actions">
         <button matButton type="button" (click)="back()">{{ 'mission.actions.back' | translate }}</button>
         @switch (m.status) {
+          @case (MissionStatus.SCHEDULED) {
+            <button matButton="filled" type="button" (click)="authorize()">{{ 'mission.actions.authorize' | translate }}</button>
+            <button matButton="outlined" type="button" (click)="cancel()">{{ 'mission.actions.cancel' | translate }}</button>
+          }
           @case (MissionStatus.PLANNED) {
             <button matButton="filled" type="button" (click)="authorize()">{{ 'mission.actions.authorize' | translate }}</button>
           }

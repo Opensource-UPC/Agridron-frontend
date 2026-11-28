@@ -61,8 +61,9 @@ export class MissionDetail {
      */
     readonly stepIndex = computed(() => {
         switch (this.mission()?.status) {
+            case MissionStatus.SCHEDULED: return 0;
             case MissionStatus.AUTHORIZED: return 1;
-            case MissionStatus.IN_PROGRESS:
+            case MissionStatus.IN_PROGRESS: return 2;
             case MissionStatus.PAUSED: return 2;
             case MissionStatus.COMPLETED: return 3;
             default: return 0;
@@ -88,6 +89,23 @@ export class MissionDetail {
     authorize() {
         const mission = this.mission();
         if (mission) this.store.authorizeMission(mission);
+    }
+
+    /**
+     * Cancels the mission and navigates back to the list.
+     */
+    cancel() {
+        const mission = this.mission();
+        if (mission) this.store.cancelMission(mission);
+        this.router.navigate(['flight-operations/missions']).then();
+    }
+
+    /**
+     * Reports an incident on the in progress mission.
+     */
+    reportIncident(description: string) {
+        const mission = this.mission();
+        if (mission) this.store.reportIncident(mission, description);
     }
 
     /**

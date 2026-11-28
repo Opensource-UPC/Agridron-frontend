@@ -30,4 +30,47 @@ export class MissionApiEndpoint extends BaseApiEndpoint<Mission, MissionResource
             catchError(this.handleError('Failed to create mission'))
         );
     }
+
+    /**
+     * Starts a scheduled mission (V310). The backend exposes PATCH /missions/{id}/start,
+     * not a generic PUT for status transitions.
+     */
+    startMission(id: number): Observable<Mission> {
+        return this.http.patch<MissionResource>(`${this.endpointUrl}/${id}/start`, {}).pipe(
+            map(started => this.assembler.toEntityFromResource(started)),
+            catchError(this.handleError('Failed to start mission'))
+        );
+    }
+
+    /**
+     * Completes an in progress mission (V320). Requires the actual sprayed area.
+     */
+    completeMission(id: number, areaSprayedHectares: number): Observable<Mission> {
+        const resource: { areaSprayedHectares: number } = { areaSprayedHectares };
+        return this.http.patch<MissionResource>(`${this.endpointUrl}/${id}/complete`, resource).pipe(
+            map(completed => this.assembler.toEntityFromResource(completed)),
+            catchError(this.handleError('Failed to complete mission'))
+        );
+    }
+
+    /**
+     * Cancels a scheduled or in progress mission (V330).
+     */
+    cancelMission(id: number): Observable<Mission> {
+        return this.http.patch<MissionResource>(`${this.endpointUrl}/${id}/cancel`, {}).pipe(
+            map(cancelled => this.assembler.toEntityFromResource(cancelled)),
+            catchError(this.handleError('Failed to cancel mission'))
+        );
+    }
+
+    /**
+     * Reports an incident on an in progress mission (V340).
+     */
+    reportIncident(id: number, description: string): Observable<Mission> {
+        const resource: { description: string } = { description };
+        return this.http.post<MissionResource>(`${this.endpointUrl}/${id}/incidents`, resource).pipe(
+            map(reported => this.assembler.toEntityFromResource(reported)),
+            catchError(this.handleError('Failed to report incident'))
+        );
+    }
 }

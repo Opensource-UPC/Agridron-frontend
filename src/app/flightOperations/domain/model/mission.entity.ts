@@ -17,6 +17,7 @@ export class Mission {
     #title: string = '';
     #description: string | null = null;
     #nozzleId: number = 1;
+    #incidentDescription: string | null = null;
 
     constructor(id: number, requestedDate: Date | null, parcelId: number, agrochemicalId: number, droneId: number, operatorId: number, flightHeight: number | null, flightSpeed: number | null, sprayRate: number | null, overlap: number | null, status: MissionStatus) {
         this.#id = id;
@@ -71,6 +72,14 @@ export class Mission {
 
     set description(value: string | null) {
         this.#description = value;
+    }
+
+    get incidentDescription(): string | null {
+        return this.#incidentDescription;
+    }
+
+    set incidentDescription(value: string | null) {
+        this.#incidentDescription = value;
     }
 
     get nozzleId(): number {
@@ -160,10 +169,21 @@ export class Mission {
             || this.#status === MissionStatus.AUTHORIZED;
     }
 
-    authorize(): void { if (this.#status === MissionStatus.PLANNED) this.#status = MissionStatus.AUTHORIZED; }
+    authorize(): void { if (this.#status === MissionStatus.SCHEDULED || this.#status === MissionStatus.PLANNED) this.#status = MissionStatus.AUTHORIZED; }
     start(): void     { if (this.#status === MissionStatus.SCHEDULED || this.#status === MissionStatus.AUTHORIZED) this.#status = MissionStatus.IN_PROGRESS; }
     pause(): void     { if (this.#status === MissionStatus.IN_PROGRESS) this.#status = MissionStatus.PAUSED; }
     resume(): void    { if (this.#status === MissionStatus.PAUSED) this.#status = MissionStatus.IN_PROGRESS; }
     complete(): void  { if (this.#status === MissionStatus.IN_PROGRESS) this.#status = MissionStatus.COMPLETED; }
     cancel(): void    { if (this.#status !== MissionStatus.COMPLETED) this.#status = MissionStatus.CANCELLED; }
+
+    /**
+     * Attaches an incident description to an in progress mission.
+     * @param description the incident description
+     */
+    reportIncident(description: string): void {
+        if (description == null || description.trim().length === 0) {
+            throw new Error('incident description is required');
+        }
+        this.#incidentDescription = description.trim();
+    }
 }

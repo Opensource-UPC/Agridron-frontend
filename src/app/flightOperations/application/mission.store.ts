@@ -4,7 +4,7 @@
 
 import {computed, DestroyRef, inject, Injectable, Signal, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {retry} from 'rxjs';
+import {catchError, Observable, retry, tap, throwError} from 'rxjs';
 import {FlightOperationsApi} from '../infrastructure/flight-operations-api';
 import {Mission} from '../domain/model/mission.entity';
 import {MissionResult} from '../domain/model/mission-result.entity';
@@ -81,19 +81,24 @@ export class MissionStore {
         computed(() => id ? this.missions().find(m => m.id === id) : undefined);
 
     /**
-     - Adds a new mission
-     -
-     - @param mission The mission to add
+     * Adds a new mission. The caller subscribes so it can keep the form open and show
+     * business errors (for example the 409 conflict for an occupied parcel or drone).
+     *
+     * @param mission The mission to add
+     * @returns Stream with the mission created by the backend
      */
-    addMission = (mission: Mission): void => {
+    addMission = (mission: Mission): Observable<Mission> => {
         this.start();
-        this.flightOperationsApi.createMission(mission).pipe(retry(2)).subscribe({
-            next: createdMission => {
+        return this.flightOperationsApi.createMission(mission).pipe(
+            tap(createdMission => {
                 this.missionsSignal.update(missions => [...missions, createdMission]);
                 this.loadingSignal.set(false);
-            },
-            error: err => this.fail(err, 'Failed to create mission')
-        });
+            }),
+            catchError(err => {
+                this.fail(err, 'Failed to create mission');
+                return throwError(() => err);
+            })
+        );
     };
 
     /**
@@ -134,7 +139,22 @@ export class MissionStore {
      */
     authorizeMission = (mission: Mission): void => {
         mission.authorize();
-        this.updateMission(mission);
+    };
+
+    /**
+     * Cancels a mission (scheduled, authorized or in progress).
+     * @param mission - The mission to cancel.
+     */
+    cancelMission = (mission: Mission): void => {
+        mission.cancel();
+        this.flightOperationsApi.cancelMission(mission.id).pipe(retry(2)).subscribe({
+            next: cancelled => {
+                mission.status = cancelled.status ?? MissionStatus.CANCELLED;
+                this.missionsSignal.update(missions => missions.map(m => m.id === mission.id ? mission : m));
+                this.loadingSignal.set(false);
+            },
+            error: err => this.fail(err, 'Failed to cancel mission')
+        });
     };
 
     /**
@@ -143,8 +163,16 @@ export class MissionStore {
      */
     startMission = (mission: Mission): void => {
         mission.start();
-        this.updateMission(mission);
-        this.recordOperationStatus(mission, 'IN_PROGRESS');
+        this.start();
+        this.flightOperationsApi.startMission(mission.id).pipe(retry(2)).subscribe({
+            next: started => {
+                mission.status = started.status ?? MissionStatus.IN_PROGRESS;
+                this.missionsSignal.update(missions => missions.map(m => m.id === mission.id ? mission : m));
+                this.recordOperationStatus(mission, 'IN_PROGRESS');
+                this.loadingSignal.set(false);
+            },
+            error: err => this.fail(err, 'Failed to start mission')
+        });
     };
 
     /**
@@ -153,7 +181,6 @@ export class MissionStore {
      */
     pauseMission = (mission: Mission): void => {
         mission.pause();
-        this.updateMission(mission);
         this.recordOperationStatus(mission, 'PAUSED');
     };
 
@@ -163,8 +190,23 @@ export class MissionStore {
      */
     resumeMission = (mission: Mission): void => {
         mission.resume();
-        this.updateMission(mission);
         this.recordOperationStatus(mission, 'IN_PROGRESS');
+    };
+
+    /**
+     * Reports an incident on an in progress mission.
+     * @param mission - The mission to report an incident on.
+     * @param description - The incident description.
+     */
+    reportIncident = (mission: Mission, description: string): void => {
+        mission.reportIncident(description);
+        this.flightOperationsApi.reportIncident(mission.id, description).pipe(retry(2)).subscribe({
+            next: reported => {
+                mission.reportIncident(reported.incidentDescription ?? description);
+                this.missionsSignal.update(missions => missions.map(m => m.id === mission.id ? mission : m));
+            },
+            error: err => this.fail(err, 'Failed to report incident')
+        });
     };
 
     /**
@@ -172,11 +214,17 @@ export class MissionStore {
      * @param mission - The mission to complete.
      */
     completeMission = (mission: Mission): void => {
-        mission.complete();
-        this.updateMission(mission);
-        this.recordOperationStatus(mission, 'COMPLETED');
-
         const area = this.parcelStore.parcels().find(p => p.id === mission.parcelId)?.area ?? null;
+        this.flightOperationsApi.completeMission(mission.id, area ?? 0.01).pipe(retry(2)).subscribe({
+            next: completed => {
+                mission.complete();
+                this.missionsSignal.update(missions => missions.map(m => m.id === mission.id ? mission : m));
+                this.recordOperationStatus(mission, 'COMPLETED');
+                this.loadingSignal.set(false);
+            },
+            error: err => this.fail(err, 'Failed to complete mission')
+        });
+
         const volume = area !== null && mission.sprayRate !== null ? area * mission.sprayRate : null;
         const observations = this.summarizeIncidents(mission.id);
         const completedAt = new Date().toISOString();

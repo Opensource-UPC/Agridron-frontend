@@ -19,6 +19,7 @@ import {AgrochemicalStore} from '../../../application/agrochemical.store';
 import {AuthenticationService} from '../../../../iam/application/authentication.service';
 import {Mission} from '../../../domain/model/mission.entity';
 import {MissionStatus} from '../../../domain/model/mission-status.enum';
+import {DroneStatus} from '../../../../InventoryResourceManagement/domain/model/drone-status';
 
 /**
  * Multi-step wizard form matching the Vue design for creating and editing missions.
@@ -61,8 +62,26 @@ export class MissionForm implements OnInit {
     readonly nozzles = this.droneStore.nozzles;
     readonly agrochemicals = this.agrochemicalStore.agrochemicals;
 
-    /** Drones that can be assigned: the ones out of service by a fault are excluded (DR-006). */
-    readonly availableDrones = computed(() => this.drones().filter(drone => drone.canBeAssignedToMission()));
+    /** Id of the mission being edited, so its own parcel/drone are not treated as occupied. */
+    private readonly editingMissionId = signal<number | null>(null);
+
+    /** Missions that still block their parcel and drone (backend rule: only one active mission each). */
+    private readonly activeMissions = computed(() => this.store.missions().filter(mission =>
+        mission.id !== this.editingMissionId()
+        && (mission.status === MissionStatus.SCHEDULED || mission.status === MissionStatus.IN_PROGRESS)));
+
+    private readonly occupiedParcelIds = computed(() =>
+        new Set(this.activeMissions().map(mission => mission.parcelId)));
+
+    private readonly occupiedDroneIds = computed(() =>
+        new Set(this.activeMissions().map(mission => mission.droneId)));
+
+    /**
+     * Drones that can be assigned: out-of-service drones (DR-006) and drones already assigned
+     * to an active mission are excluded, matching the backend 409 rules.
+     */
+    readonly availableDrones = computed(() => this.drones().filter(drone =>
+        drone.canBeAssignedToMission() && !this.occupiedDroneIds().has(drone.id)));
 
     /** Active wizard step: 1 | 2 | 3 | 4 */
     readonly activeStep = signal<number>(1);
@@ -109,11 +128,12 @@ export class MissionForm implements OnInit {
      */
     private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.value });
 
-    /** Parcels filtered by selected farm */
+    /** Parcels filtered by selected farm, excluding parcels with an active mission. */
     readonly filteredParcels = computed(() => {
         const farmId = this.formValue().farmId;
-        if (!farmId) return this.parcels();
-        return this.parcels().filter(p => Number(p.farmId) === Number(farmId));
+        const freeParcels = this.parcels().filter(p => !this.occupiedParcelIds().has(p.id));
+        if (!farmId) return freeParcels;
+        return freeParcels.filter(p => Number(p.farmId) === Number(farmId));
     });
 
     /** Selected farm model */
@@ -174,6 +194,7 @@ export class MissionForm implements OnInit {
         this.route.params.subscribe(params => {
             this.missionId = params['id'] ? +params['id'] : null;
             this.isEdit = !!this.missionId;
+            this.editingMissionId.set(this.isEdit ? this.missionId : null);
 
             if (this.isEdit && this.missionId) {
                 const mission = this.store.getMissionById(this.missionId)();
@@ -222,12 +243,14 @@ export class MissionForm implements OnInit {
     }
 
     private initializeNewDefaults(): void {
-        // Auto-select first farm and parcel if available
+        // Auto-select the first farm that still has a free parcel.
         if (this.farms().length > 0 && !this.form.get('farmId')?.value) {
-            const firstFarm = this.farms()[0];
+            const freeParcels = this.parcels().filter(p => !this.occupiedParcelIds().has(p.id));
+            const firstFarm = this.farms().find(farm =>
+                freeParcels.some(p => Number(p.farmId) === Number(farm.id))) ?? this.farms()[0];
             this.form.get('farmId')?.setValue(firstFarm.id);
 
-            const parcelsOfFarm = this.parcels().filter(p => Number(p.farmId) === Number(firstFarm.id));
+            const parcelsOfFarm = freeParcels.filter(p => Number(p.farmId) === Number(firstFarm.id));
             if (parcelsOfFarm.length > 0) {
                 this.form.get('parcelId')?.setValue(parcelsOfFarm[0].id);
                 if (!this.form.get('title')?.value) {
@@ -253,7 +276,8 @@ export class MissionForm implements OnInit {
 
     onFarmChange(): void {
         const farmId = this.form.get('farmId')?.value;
-        const matchingParcels = this.parcels().filter(p => Number(p.farmId) === Number(farmId));
+        const matchingParcels = this.parcels().filter(p =>
+            Number(p.farmId) === Number(farmId) && !this.occupiedParcelIds().has(p.id));
         if (matchingParcels.length > 0) {
             this.form.get('parcelId')?.setValue(matchingParcels[0].id);
             this.onParcelChange();
@@ -318,7 +342,34 @@ export class MissionForm implements OnInit {
         this.saving.set(true);
         this.feedbackMessage.set('');
 
+        // Refresh the live mission / drone lists so the "occupied" guards work even while
+        // the API streams are still loading.
+        this.store.reloadMissions();
+        this.droneStore.reloadDrones();
+
         const val = this.form.value;
+        const parcelId = Number(val.parcelId);
+        const droneId = Number(val.droneId);
+
+        // Guard against a stale default selected before the active missions/drones finished loading.
+        const missions = Array.from(this.store.missions());
+        const active = missions.filter(mission =>
+            mission.status === MissionStatus.SCHEDULED || mission.status === MissionStatus.IN_PROGRESS);
+        const occupiedParcels = new Set(active.map(mission => mission.parcelId));
+        const activeDrones = active.map(mission => mission.droneId);
+        const occupiedDrones = new Set(activeDrones.filter(id => id !== droneId));
+
+        if (occupiedParcels.has(parcelId)) {
+            this.feedbackMessage.set('La parcela seleccionada ya tiene una misión activa. Elige otra parcela.');
+            this.saving.set(false);
+            return;
+        }
+        if (occupiedDrones.has(droneId)) {
+            this.feedbackMessage.set('El dron seleccionado ya está asignado a una misión activa. Elige otro dron.');
+            this.saving.set(false);
+            return;
+        }
+
         const dateTimeStr = `${val.date}T${val.time || '08:00'}:00`;
         const scheduledAt = new Date(dateTimeStr);
         const parcel = this.selectedParcel();
@@ -343,16 +394,22 @@ export class MissionForm implements OnInit {
         mission.nozzleId = nozzleId;
         mission.scheduledAt = scheduledAt;
 
-        try {
-            if (this.isEdit) {
-                this.store.updateMission(mission);
-            } else {
-                this.store.addMission(mission);
-            }
+        if (this.isEdit) {
+            this.store.updateMission(mission);
             this.router.navigate(['flight-operations/missions']).then();
-        } catch (error: any) {
-            this.feedbackMessage.set(error?.message || 'Error al guardar la misión.');
-            this.saving.set(false);
+            return;
         }
+
+        this.store.addMission(mission).subscribe({
+            next: () => {
+                this.saving.set(false);
+                this.router.navigate(['flight-operations/missions']).then();
+            },
+            error: (error: Error) => {
+                // Keep the form open so the message from the backend (409, validation, etc.) is visible.
+                this.feedbackMessage.set(error?.message || 'Error al guardar la misión.');
+                this.saving.set(false);
+            }
+        });
     }
 }

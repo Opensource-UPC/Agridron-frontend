@@ -303,6 +303,7 @@
       "incident": "Reportar incidente",
       "finish": "Finalizar misión",
       "summary": "Ver resumen",
+      "cancel": "Cancelar misión",
       "back": "Volver",
       "reschedule": "Reprogramar misión",
       "forecast": "Ver pronóstico detallado",

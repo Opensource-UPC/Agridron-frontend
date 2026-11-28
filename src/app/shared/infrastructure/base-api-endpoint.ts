@@ -105,7 +105,13 @@ export abstract class BaseApiEndpoint<
             } else if (error.error instanceof ErrorEvent) {
                 errorMessage = `${operation}: ${error.error.message}`;
             } else {
-                errorMessage = `${operation}: ${error.statusText || 'Unexpected error'}`;
+                // Spring Boot answers with application/problem+json. Prefer its business
+                // message ("details") over the generic status text ("Conflict").
+                const problem = error.error as { details?: string; message?: string; detail?: string } | null;
+                const backendMessage = problem?.details ?? problem?.message ?? problem?.detail;
+                errorMessage = backendMessage
+                    ? `${operation}: ${backendMessage}`
+                    : `${operation}: ${error.statusText || 'Unexpected error'}`;
             }
             return throwError(() => new Error(errorMessage));
         };
