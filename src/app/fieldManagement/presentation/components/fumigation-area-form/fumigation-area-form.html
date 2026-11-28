@@ -50,6 +50,12 @@
       @if (form.controls.geometry.touched && form.controls.geometry.hasError('required')) {
         <p class="area-form__map-error" role="alert">{{ 'fumigationArea.form.error.geometry-required' | translate }}</p>
       }
+      @if (errorMessage()) {
+        <p class="area-form__map-error" role="alert">
+          <mat-icon svgIcon="agd:alert" aria-hidden="true"/>
+          <span>{{ errorMessage() }}</span>
+        </p>
+      }
     </fieldset>
 
     <div class="area-form__actions">
