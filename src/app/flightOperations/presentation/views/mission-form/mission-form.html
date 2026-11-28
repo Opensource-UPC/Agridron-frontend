@@ -44,6 +44,15 @@
                 }
               </mat-select>
             </mat-form-field>
+
+            <mat-form-field appearance="outline" class="mission-form__full">
+              <mat-label>{{ 'mission.form.fumigationArea' | translate }}</mat-label>
+              <mat-select formControlName="fumigationAreaId">
+                @for (area of fumigationAreas(); track area.id) {
+                  <mat-option [value]="area.id">{{ area.area }} m²</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
           </div>
 
           <app-polygon-map [geometry]="selectedParcel()?.geometry ?? ''"/>
