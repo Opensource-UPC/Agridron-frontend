@@ -750,7 +750,11 @@
     "status": "Estado operativo",
     "lastService": "Último mantenimiento",
     "notFound": "No se encontró el dron",
-    "edit": "Editar dron"
+    "edit": "Editar dron",
+    "delete": "Eliminar dron",
+    "deleteTitle": "Eliminar dron",
+    "deleteConfirm": "Se eliminará el dron junto con su historial de mantenimientos e incidentes, y su boquilla volverá a bodega. ¿Deseas continuar?",
+    "cancel": "Cancelar"
   },
   "droneForm": {
     "title": "Editar dron",

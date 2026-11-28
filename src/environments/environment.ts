@@ -33,7 +33,7 @@ export const environment = {
 
   ////De Edwin
   AgriDronProviderDronesMetricsEndpointPath: '/drones',
-  AgriDronProvideChemicalsEndpointPath: '/chemicals',
+  AgriDronProvideChemicalsEndpointPath: '/agrochemicals',
   AgriDronProvideNozzlesEndpointPath: '/nozzles',
   AgriDronProvideMaintenanceRecordEndpointPath: '/maintenance-records',
   AgriDronProviderDroneIncidentsEndpointPath: '/drone-incidents',

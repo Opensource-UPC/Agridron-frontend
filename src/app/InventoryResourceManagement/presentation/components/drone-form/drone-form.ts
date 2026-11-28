@@ -118,6 +118,7 @@ export class DroneForm {
       // detalle ("Cambiar boquilla") para que el stock quede al día. El control se
       // deshabilita para que no afecte la validación; su valor se conserva al guardar.
       this.form.controls.nozzleId.disable();
+      this.form.controls.serialNumber.disable();
     }
 
     effect(() => {
