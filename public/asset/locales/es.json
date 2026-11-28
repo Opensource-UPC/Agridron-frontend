@@ -330,6 +330,7 @@
       "flightSpeed": "Velocidad de vuelo (km/h)",
       "sprayRate": "Tasa de pulverización (L/ha)",
       "overlap": "Solapamiento (%)",
+      "fumigationArea": "Área de fumigación",
       "create": "Crear",
       "update": "Actualizar",
       "error": {

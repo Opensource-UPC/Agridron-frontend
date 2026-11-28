@@ -15,6 +15,7 @@ import {ParcelStore} from '../../../../fieldManagement/application/parcel.store'
 import {FarmStore} from '../../../../fieldManagement/application/farm.store';
 import {CropStore} from '../../../../fieldManagement/application/crop.store';
 import {DroneStore} from '../../../../InventoryResourceManagement/application/dron-store';
+import {FumigationAreaStore} from '../../../../fieldManagement/application/fumigation-area.store';
 import {AgrochemicalStore} from '../../../application/agrochemical.store';
 import {AuthenticationService} from '../../../../iam/application/authentication.service';
 import {Mission} from '../../../domain/model/mission.entity';
@@ -57,6 +58,7 @@ export class MissionForm implements OnInit {
     private readonly parcelStore = inject(ParcelStore);
     private readonly cropStore = inject(CropStore);
     private readonly droneStore = inject(DroneStore);
+    private readonly fumigationAreaStore = inject(FumigationAreaStore);
     private readonly agrochemicalStore = inject(AgrochemicalStore);
     private readonly translate = inject(TranslateService);
 
@@ -120,6 +122,7 @@ export class MissionForm implements OnInit {
         time: new FormControl<string>('08:00', { nonNullable: true, validators: [Validators.required] }),
         droneId: new FormControl<number | null>(null, { validators: [Validators.required] }),
         nozzleId: new FormControl<number | null>(1, { validators: [Validators.required, Validators.min(1)] }),
+        fumigationAreaId: new FormControl<number | null>(null),
         agrochemicalId: new FormControl<number | null>(null, { validators: [Validators.required] }),
         sprayRate: new FormControl<number | null>(2.0, { validators: [Validators.required, Validators.min(0.1)] }),
         flightHeight: new FormControl<number | null>(3, { validators: [Validators.min(1)] }),
@@ -176,6 +179,16 @@ export class MissionForm implements OnInit {
         const agroId = this.formValue().agrochemicalId;
         if (!agroId) return null;
         return this.agrochemicals().find(a => Number(a.id) === Number(agroId)) ?? null;
+    });
+
+    /** Fumigation areas delimited for the selected parcel, used to plan the spray zone of the mission. */
+    readonly fumigationAreas = computed(() => {
+        const parcelId = this.formValue().parcelId;
+        const id = parcelId ? Number(parcelId) : null;
+        if (id === null) {
+            return [];
+        }
+        return this.fumigationAreaStore.getFumigationAreasByParcelId(id)();
     });
 
     /** Weather at the selected parcel, shown in the mission summary (CL-001 / CL-002). */

@@ -329,6 +329,7 @@
       "flightSpeed": "Flight speed (km/h)",
       "sprayRate": "Spray rate (L/ha)",
       "overlap": "Overlap (%)",
+      "fumigationArea": "Fumigation area",
       "create": "Create",
       "update": "Update",
       "error": {
