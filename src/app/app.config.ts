@@ -9,6 +9,7 @@ import { firstValueFrom } from 'rxjs';
 import { MatIconRegistry } from '@angular/material/icon';
 import { DomSanitizer } from '@angular/platform-browser';
 import { hybridApiInterceptor } from './shared/infrastructure/hybrid-api.interceptor';
+import { bearerTokenInterceptor } from './iam/infrastructure/bearer-token.interceptor';
 
 const SVG_ICONS = [
   'menu', 'home', 'farm', 'parcel', 'crop', 'mission', 'fumigation', 'analytics', 'drone', 'profile',
@@ -22,7 +23,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
     provideHttpClient(
-      withInterceptors([hybridApiInterceptor])
+      withInterceptors([hybridApiInterceptor, bearerTokenInterceptor])
     ),
     provideTranslateService({
       loader: provideTranslateHttpLoader({ prefix: './asset/locales/', suffix: '.json' }),

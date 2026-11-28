@@ -1,67 +1,41 @@
-import {Observable, of, throwError} from 'rxjs';
 import {User} from '../domain/model/user.entity';
 import {UserRole} from '../domain/model/user-role.enum';
-import {AuthResponse} from './auth-response';
 import {SignInCommand} from '../domain/model/sign-in.command';
 import {SignUpCommand} from '../domain/model/sign-up.command';
-import {AuthApi} from './auth-api';
+import {AuthResponse} from './auth-response';
 import {UserResource} from './user-resource';
 import {SignInRequest} from './sign-in.request';
 import {SignUpRequest} from './sign-up.request';
 
 /**
- * Assembler to translate between API DTOs and domain entities/commands.
+ * Prefix the backend adds to every role name (ROLE_FARMER, ROLE_OPERATOR).
+ */
+const BACKEND_ROLE_PREFIX = 'ROLE_';
+
+/**
+ * Assembler to translate between IAM API resources and domain entities/commands.
  */
 export class AuthAssembler {
+
     /**
-     * Converts a user resource into an AuthResponse, verifying the credentials.
-     * @param users - The stored user collection.
-     * @param request - The credentials to verify.
-     * @returns Stream with the authenticated session or a failure.
+     * Builds the domain user from the sign-in response.
+     * The sign-in response does not include the email, so it starts empty.
+     * @param response - The authenticated user returned by the backend.
+     * @returns The authenticated user entity.
      */
-    static toSessionFromCredentials(users: UserResource[], request: SignInRequest): Observable<AuthResponse> {
-        const match = users.find(user => user.username === request.username && user.password === request.password);
-
-        if (!match) {
-            return throwError(() => new Error('Credenciales inválidas'));
-        }
-
-        return of({
-            id: match.id,
-            username: match.username,
-            email: match.email,
-            role: match.role,
-            token: `mock-token-${match.id}-${match.username}`
-        });
+    static toEntityFromAuthResponse(response: AuthResponse): User {
+        const role = AuthAssembler.toRoleFromBackendRoles(response.roles);
+        return new User(response.id, response.username, '', '', role);
     }
 
     /**
-     * Converts a user resource into a session response.
-     * @param resource - The created user resource.
-     * @returns Stream with the new session.
+     * Builds the domain user from a user resource.
+     * @param resource - The user returned by the backend.
+     * @returns The user entity with its email and role.
      */
-    static toSessionFromResource(resource: UserResource): Observable<AuthResponse> {
-        return of({
-            id: resource.id,
-            username: resource.username,
-            email: resource.email,
-            role: resource.role,
-            token: `mock-token-${resource.id}-${resource.username}`
-        });
-    }
-
-    static toEntityFromResponse(response: AuthResponse): User {
-        const role = (response.role in UserRole)
-            ? (response.role as UserRole)
-            : UserRole.FARMER;
-
-        return new User(
-            response.id,
-            response.username,
-            response.email,
-            '',
-            role
-        );
+    static toEntityFromResource(resource: UserResource): User {
+        const role = AuthAssembler.toRoleFromBackendRoles(resource.roles);
+        return new User(resource.id, resource.username, resource.email, '', role);
     }
 
     static toSignInRequestFromCommand(command: SignInCommand): SignInRequest {
@@ -76,7 +50,31 @@ export class AuthAssembler {
             username: command.username,
             email: command.email,
             password: command.password,
-            role: command.role
+            roles: [BACKEND_ROLE_PREFIX + command.role]
         };
+    }
+
+    /**
+     * Converts the backend role names into the domain role.
+     * AgriDron users have a single role, so the first known role is used.
+     * @param roles - Role names returned by the backend, for example ['ROLE_FARMER'].
+     * @returns The domain role, or FARMER when no known role is present.
+     */
+    private static toRoleFromBackendRoles(roles: string[]): UserRole {
+        if (!roles) {
+            return UserRole.FARMER;
+        }
+
+        for (const backendRole of roles) {
+            const roleName = backendRole.replace(BACKEND_ROLE_PREFIX, '');
+            if (roleName === UserRole.FARMER) {
+                return UserRole.FARMER;
+            }
+            if (roleName === UserRole.OPERATOR) {
+                return UserRole.OPERATOR;
+            }
+        }
+
+        return UserRole.FARMER;
     }
 }

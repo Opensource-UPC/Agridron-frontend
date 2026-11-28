@@ -1,6 +1,6 @@
 import {Injectable, inject, signal, computed} from '@angular/core';
+import {HttpErrorResponse} from '@angular/common/http';
 import {Router} from '@angular/router';
-import {switchMap} from 'rxjs/operators';
 import {User} from '../domain/model/user.entity';
 import {UserRole} from '../domain/model/user-role.enum';
 import {SignInCommand} from '../domain/model/sign-in.command';
@@ -53,7 +53,7 @@ export class AuthenticationService {
     // Readonly public signals
     readonly currentUser = this.#currentUser.asReadonly();
     readonly token = this.#token.asReadonly();
-    readonly isAuthenticated = computed(() => this.#currentUser() !== null || this.#token() !== null);
+    readonly isAuthenticated = computed(() => this.#token() !== null);
     readonly currentRole = computed(() => this.#currentUser()?.role ?? null);
     readonly loading = this.#loading.asReadonly();
     readonly error = this.#error.asReadonly();
@@ -87,6 +87,7 @@ export class AuthenticationService {
 
     /**
      * Handles signing in a user.
+     * Stores the JWT token returned by the backend and then loads the full profile.
      */
     signIn(command: SignInCommand): void {
         this.#loading.set(true);
@@ -94,19 +95,16 @@ export class AuthenticationService {
 
         const request = AuthAssembler.toSignInRequestFromCommand(command);
 
-        this.authApi.getUsers().pipe(
-            switchMap(users => AuthAssembler.toSessionFromCredentials(users, request))
-        ).subscribe({
+        this.authApi.signIn(request).subscribe({
             next: (response) => {
-                const user = AuthAssembler.toEntityFromResponse(response);
-                if (response.token) {
-                    this.storeSession(user, response.token);
-                }
+                const user = AuthAssembler.toEntityFromAuthResponse(response);
+                this.storeSession(user, response.token);
+                this.loadProfile(response.id, response.token);
                 this.#loading.set(false);
                 this.router.navigate(['/home']);
             },
-            error: (err) => {
-                this.#error.set(err?.message ?? 'Credenciales inválidas');
+            error: () => {
+                this.#error.set('iam.signIn.invalidCredentials');
                 this.#loading.set(false);
             }
         });
@@ -114,6 +112,7 @@ export class AuthenticationService {
 
     /**
      * Handles signing up a user.
+     * The backend does not return a token on sign-up, so the new user signs in right after.
      */
     signUp(command: SignUpCommand): void {
         this.#loading.set(true);
@@ -121,23 +120,45 @@ export class AuthenticationService {
 
         const request = AuthAssembler.toSignUpRequestFromCommand(command);
 
-        this.authApi.signUp(request).pipe(
-            switchMap(created => AuthAssembler.toSessionFromResource(created))
-        ).subscribe({
-            next: (response) => {
-                const user = AuthAssembler.toEntityFromResponse(response);
-                user.signUp();
-                if (response.token) {
-                    this.storeSession(user, response.token);
-                }
-                this.#loading.set(false);
-                this.router.navigate(['/home']);
+        this.authApi.signUp(request).subscribe({
+            next: () => {
+                const signInCommand = new SignInCommand(command.username, command.password);
+                this.signIn(signInCommand);
             },
-            error: (err) => {
-                this.#error.set(err?.message ?? 'Error al registrar usuario');
+            error: (error: HttpErrorResponse) => {
+                this.#error.set(this.toSignUpErrorKey(error));
                 this.#loading.set(false);
             }
         });
+    }
+
+    /**
+     * Loads the complete user data (including the email) after signing in.
+     * @param userId - The identifier of the authenticated user.
+     * @param token - The token of the current session.
+     */
+    private loadProfile(userId: number, token: string): void {
+        this.authApi.getUserById(userId).subscribe({
+            next: (resource) => {
+                const user = AuthAssembler.toEntityFromResource(resource);
+                this.storeSession(user, token);
+            },
+            error: (error) => {
+                console.error('The user profile could not be loaded', error);
+            }
+        });
+    }
+
+    /**
+     * Translates a failed sign-up into a translation key for the view.
+     * @param error - The HTTP error returned by the backend.
+     * @returns The translation key of the message to show.
+     */
+    private toSignUpErrorKey(error: HttpErrorResponse): string {
+        if (error.status === 409) {
+            return 'iam.signUp.accountExists';
+        }
+        return 'iam.signUp.signUpError';
     }
 
     /**

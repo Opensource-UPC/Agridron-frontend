@@ -676,7 +676,7 @@
       "usernameRequired": "El nombre de usuario es obligatorio",
       "password": "Contraseña",
       "passwordRequired": "La contraseña es obligatoria",
-      "passwordMinLength": "Mínimo 4 caracteres",
+      "passwordMinLength": "Mínimo 8 caracteres",
       "showPassword": "Mostrar contraseña",
       "hidePassword": "Ocultar contraseña",
       "signingIn": "Iniciando sesión...",
@@ -698,7 +698,7 @@
       "emailInvalid": "Formato de correo no válido",
       "password": "Contraseña",
       "passwordRequired": "La contraseña es obligatoria",
-      "passwordMinLength": "Mínimo 6 caracteres",
+      "passwordMinLength": "Mínimo 8 caracteres",
       "showPassword": "Mostrar contraseña",
       "hidePassword": "Ocultar contraseña",
       "role": "Rol en el sistema",
@@ -707,7 +707,8 @@
       "submit": "Registrarse",
       "hasAccount": "¿Ya tienes una cuenta?",
       "signInLink": "Inicia sesión",
-      "signUpError": "Error al registrar usuario"
+      "signUpError": "Error al registrar usuario",
+      "accountExists": "El nombre de usuario o el correo ya están registrados"
     },
     "profile": {
       "title": "Perfil de Usuario",
