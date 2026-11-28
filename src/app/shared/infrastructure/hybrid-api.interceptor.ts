@@ -13,7 +13,8 @@ const REAL_BACKEND_ROUTES = [
   '/nozzles',
   '/mission-histories',
   '/mission-reports',
-  '/mission',
+  '/missions',
+  '/missions/**',
   '/performance-indicators',
   '/status'
 ];
