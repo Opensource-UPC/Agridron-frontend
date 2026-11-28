@@ -9,13 +9,14 @@ export const environment = {
   realBackendApiUrl: 'https://os-agridronbackend.onrender.com/api/v1',
 
   /**
-   * 🟡 FAKE API (60%): Endpoints simulados (Misiones, IAM/Usuarios, etc.).
+   * 🟡 FAKE API (60%): Endpoints simulados (Misiones, Agroquímicos, Incidentes, etc.).
    */
   fakeApiUrl: 'https://agridron-mock-api.onrender.com',
 
   AgriDronProviderProductsEndpointPath: '/products',
   AgriDronProviderCartsEndpointPath: '/carts',
   AgriDronProviderUsersEndpointPath: '/users',
+  AgriDronProviderSignInEndpointPath: '/authentication/sign-in',
   reverseGeocodingUrl: 'https://api.bigdatacloud.net/data/reverse-geocode-client',
   /** Weather simulator (debug panel) on Home. Keep false in production. */
   debugMode: false,

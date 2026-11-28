@@ -9,7 +9,7 @@
     @if (authService.error()) {
       <p class="auth__error" role="alert">
         <mat-icon class="auth__error-icon" svgIcon="agd:alert" aria-hidden="true"/>
-        <span>{{ authService.error() }}</span>
+        <span>{{ authService.error() | translate }}</span>
       </p>
     }
 

@@ -674,7 +674,7 @@
       "usernameRequired": "Username is required",
       "password": "Password",
       "passwordRequired": "Password is required",
-      "passwordMinLength": "Minimum 4 characters",
+      "passwordMinLength": "Minimum 8 characters",
       "showPassword": "Show password",
       "hidePassword": "Hide password",
       "signingIn": "Signing in...",
@@ -696,7 +696,7 @@
       "emailInvalid": "Invalid email format",
       "password": "Password",
       "passwordRequired": "Password is required",
-      "passwordMinLength": "Minimum 6 characters",
+      "passwordMinLength": "Minimum 8 characters",
       "showPassword": "Show password",
       "hidePassword": "Hide password",
       "role": "System role",
@@ -705,7 +705,8 @@
       "submit": "Sign up",
       "hasAccount": "Already have an account?",
       "signInLink": "Sign in",
-      "signUpError": "Error registering user"
+      "signUpError": "Error registering user",
+      "accountExists": "The username or email is already registered"
     },
     "profile": {
       "title": "User Profile",
