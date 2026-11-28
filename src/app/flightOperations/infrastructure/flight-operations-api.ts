@@ -46,6 +46,40 @@ export class FlightOperationsApi extends BaseApi {
         this.missionEndpoint.create(mission);
 
     /**
+     * Starts a scheduled mission (V310).
+     * @param id - The ID of the mission to start.
+     * @returns Stream with the started mission.
+     */
+    startMission = (id: number): Observable<Mission> =>
+        this.missionEndpoint.startMission(id);
+
+    /**
+     * Completes an in progress mission (V320).
+     * @param id - The ID of the mission to complete.
+     * @param areaSprayedHectares - The sprayed area in hectares.
+     * @returns Stream with the completed mission.
+     */
+    completeMission = (id: number, areaSprayedHectares: number): Observable<Mission> =>
+        this.missionEndpoint.completeMission(id, areaSprayedHectares);
+
+    /**
+     * Cancels a scheduled or in progress mission (V330).
+     * @param id - The ID of the mission to cancel.
+     * @returns Stream with the cancelled mission.
+     */
+    cancelMission = (id: number): Observable<Mission> =>
+        this.missionEndpoint.cancelMission(id);
+
+    /**
+     * Reports an incident on an in progress mission (V340).
+     * @param id - The ID of the mission to report the incident on.
+     * @param description - The incident description.
+     * @returns Stream with the reported mission.
+     */
+    reportIncident = (id: number, description: string): Observable<Mission> =>
+        this.missionEndpoint.reportIncident(id, description);
+
+    /**
      * Updates an existing mission.
      * @param mission - The mission to update.
      * @returns Stream with the updated mission.

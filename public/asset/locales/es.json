@@ -282,6 +282,7 @@
       "actions": "Acciones"
     },
     "status": {
+      "SCHEDULED": "Planificada",
       "PLANNED": "Planificada",
       "AUTHORIZED": "Autorizada",
       "IN_PROGRESS": "En progreso",
@@ -302,6 +303,7 @@
       "incident": "Reportar incidente",
       "finish": "Finalizar misión",
       "summary": "Ver resumen",
+      "cancel": "Cancelar misión",
       "back": "Volver",
       "reschedule": "Reprogramar misión",
       "forecast": "Ver pronóstico detallado",
@@ -317,6 +319,9 @@
     "form": {
       "new-title": "Nueva misión",
       "edit-title": "Editar misión",
+      "title": "Título de la misión",
+      "titlePlaceholder": "Ej. Misión - Lote Norte",
+      "nozzle": "Boquilla",
       "requestedDate": "Fecha y hora",
       "parcel": "Parcela",
       "agrochemical": "Agroquímico",
@@ -480,6 +485,7 @@
       "product": "Producto"
     },
     "status": {
+      "SCHEDULED": "Planificada",
       "PLANNED": "Planificada",
       "AUTHORIZED": "Autorizada",
       "IN_PROGRESS": "En progreso",

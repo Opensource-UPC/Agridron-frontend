@@ -21,6 +21,12 @@
       @switch (activeStep()) {
         @case (1) {
           <div class="mission-form__grid">
+            <mat-form-field appearance="outline" class="mission-form__full">
+              <mat-label>{{ 'mission.form.title' | translate }}</mat-label>
+              <input matInput type="text" formControlName="title"
+                     [placeholder]="'mission.form.titlePlaceholder' | translate">
+            </mat-form-field>
+
             <mat-form-field appearance="outline">
               <mat-label>{{ 'mission.place.farm' | translate }}</mat-label>
               <mat-select formControlName="farmId" (selectionChange)="onFarmChange()">
@@ -32,7 +38,7 @@
 
             <mat-form-field appearance="outline">
               <mat-label>{{ 'mission.place.parcel' | translate }}</mat-label>
-              <mat-select formControlName="parcelId">
+              <mat-select formControlName="parcelId" (selectionChange)="onParcelChange()">
                 @for (parcel of filteredParcels(); track parcel.id) {
                   <mat-option [value]="parcel.id">{{ parcel.name }} ({{ parcel.area }} ha)</mat-option>
                 }
@@ -60,15 +66,31 @@
               <input matInput type="time" formControlName="time">
             </mat-form-field>
 
-            <mat-form-field appearance="outline" class="mission-form__full">
+            <mat-form-field appearance="outline">
               <mat-label>{{ 'mission.form.drone' | translate }}</mat-label>
-              <mat-select formControlName="droneId">
+              <mat-select formControlName="droneId" (selectionChange)="onDroneChange()">
                 @for (drone of availableDrones(); track drone.id) {
                   <mat-option [value]="drone.id">
                     {{ drone.model }} · S/N: {{ drone.serialNumber }} ({{ drone.batteryLevel }}%)
                   </mat-option>
                 }
               </mat-select>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'mission.form.nozzle' | translate }}</mat-label>
+              @if (nozzles().length > 0) {
+                <mat-select formControlName="nozzleId">
+                  @for (nozzle of nozzles(); track nozzle.id) {
+                    <mat-option [value]="nozzle.id">
+                      #{{ nozzle.id }} · {{ nozzle.type }} · {{ nozzle.diameterMm }} mm
+                    </mat-option>
+                  }
+                </mat-select>
+              } @else {
+                <input matInput type="number" min="1" formControlName="nozzleId">
+              }
+              <mat-error>{{ 'mission.form.error.min' | translate }}</mat-error>
             </mat-form-field>
           </div>
 
@@ -124,12 +146,14 @@
 
         @case (4) {
           <dl class="mission-form__rows">
+            <div><dt>{{ 'mission.form.title' | translate }}</dt><dd>{{ form.value.title || '—' }}</dd></div>
             <div><dt>{{ 'mission.summary.farm' | translate }}</dt><dd>{{ selectedFarm()?.name ?? '—' }}</dd></div>
             <div><dt>{{ 'mission.summary.parcel' | translate }}</dt><dd>{{ selectedParcel()?.name ?? '—' }}</dd></div>
             <div><dt>{{ 'mission.summary.crop' | translate }}</dt><dd>{{ selectedCrop() }}</dd></div>
             <div><dt>{{ 'mission.summary.area' | translate }}</dt><dd>{{ selectedParcel()?.area ?? 0 }} ha</dd></div>
             <div><dt>{{ 'mission.summary.dateTime' | translate }}</dt><dd>{{ summaryDateTime() }}</dd></div>
             <div><dt>{{ 'mission.summary.drone' | translate }}</dt><dd>{{ selectedDrone()?.model ?? '—' }} ({{ selectedDrone()?.serialNumber }})</dd></div>
+            <div><dt>{{ 'mission.form.nozzle' | translate }}</dt><dd>#{{ form.value.nozzleId }}</dd></div>
             <div><dt>{{ 'mission.summary.agrochemical' | translate }}</dt><dd>{{ selectedAgrochemical()?.name ?? '—' }}</dd></div>
             <div><dt>{{ 'mission.summary.dose' | translate }}</dt><dd>{{ form.value.sprayRate }} L/ha</dd></div>
             <div><dt>{{ 'mission.summary.flightHeight' | translate }}</dt><dd>{{ form.value.flightHeight }} m</dd></div>
@@ -176,6 +200,18 @@
           <div><dt>{{ 'mission.summary.agrochemical' | translate }}</dt><dd>{{ selectedAgrochemical()?.name || '—' }}</dd></div>
         </dl>
       </div>
+
+      <p class="mission-form__summary-title">{{ 'weather.title' | translate }}</p>
+      @if (weatherFailed()) {
+        <p class="mission-form__weather-error" role="alert">
+          <mat-icon svgIcon="agd:alert" aria-hidden="true"/>
+          <span>{{ 'parcel.detail.weather.unavailable' | translate }}</span>
+        </p>
+      } @else if (weather(); as condition) {
+        <app-weather-widget [condition]="condition"/>
+      } @else {
+        <p class="mission-form__weather-loading" role="status">{{ 'weather.loading' | translate }}</p>
+      }
     </aside>
   </div>
 </section>

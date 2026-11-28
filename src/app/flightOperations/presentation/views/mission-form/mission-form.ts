@@ -19,6 +19,11 @@ import {AgrochemicalStore} from '../../../application/agrochemical.store';
 import {AuthenticationService} from '../../../../iam/application/authentication.service';
 import {Mission} from '../../../domain/model/mission.entity';
 import {MissionStatus} from '../../../domain/model/mission-status.enum';
+import {DroneStatus} from '../../../../InventoryResourceManagement/domain/model/drone-status';
+import {WeatherService} from '../../../../weather-integration/application/weather-service';
+import {WeatherCondition} from '../../../../weather-integration/domain/model/weather-condition.entity';
+import {WeatherWidget} from '../../../../shared/presentation/components/weather-widget/weather-widget';
+import {blockingAlerts} from '../../mission.weather';
 
 /**
  * Multi-step wizard form matching the Vue design for creating and editing missions.
@@ -35,7 +40,8 @@ import {MissionStatus} from '../../../domain/model/mission-status.enum';
         MatFormFieldModule,
         MatInputModule,
         MatSelectModule,
-        PolygonMap
+        PolygonMap,
+        WeatherWidget
     ],
     templateUrl: './mission-form.html',
     styleUrl: './mission-form.css'
@@ -46,6 +52,7 @@ export class MissionForm implements OnInit {
     private readonly router = inject(Router);
     private readonly store = inject(MissionStore);
     private readonly auth = inject(AuthenticationService);
+    private readonly weatherService = inject(WeatherService);
     private readonly farmStore = inject(FarmStore);
     private readonly parcelStore = inject(ParcelStore);
     private readonly cropStore = inject(CropStore);
@@ -58,10 +65,29 @@ export class MissionForm implements OnInit {
     readonly parcels = this.parcelStore.parcels;
     readonly crops = this.cropStore.crops;
     readonly drones = this.droneStore.drones;
+    readonly nozzles = this.droneStore.nozzles;
     readonly agrochemicals = this.agrochemicalStore.agrochemicals;
 
-    /** Drones that can be assigned: the ones out of service by a fault are excluded (DR-006). */
-    readonly availableDrones = computed(() => this.drones().filter(drone => drone.canBeAssignedToMission()));
+    /** Id of the mission being edited, so its own parcel/drone are not treated as occupied. */
+    private readonly editingMissionId = signal<number | null>(null);
+
+    /** Missions that still block their parcel and drone (backend rule: only one active mission each). */
+    private readonly activeMissions = computed(() => this.store.missions().filter(mission =>
+        mission.id !== this.editingMissionId()
+        && (mission.status === MissionStatus.SCHEDULED || mission.status === MissionStatus.IN_PROGRESS)));
+
+    private readonly occupiedParcelIds = computed(() =>
+        new Set(this.activeMissions().map(mission => mission.parcelId)));
+
+    private readonly occupiedDroneIds = computed(() =>
+        new Set(this.activeMissions().map(mission => mission.droneId)));
+
+    /**
+     * Drones that can be assigned: out-of-service drones (DR-006) and drones already assigned
+     * to an active mission are excluded, matching the backend 409 rules.
+     */
+    readonly availableDrones = computed(() => this.drones().filter(drone =>
+        drone.canBeAssignedToMission() && !this.occupiedDroneIds().has(drone.id)));
 
     /** Active wizard step: 1 | 2 | 3 | 4 */
     readonly activeStep = signal<number>(1);
@@ -87,11 +113,13 @@ export class MissionForm implements OnInit {
 
     /** Reactive Form structure */
     form = this.fb.group({
+        title: new FormControl<string>(''),
         farmId: new FormControl<number | null>(null, { validators: [Validators.required] }),
         parcelId: new FormControl<number | null>(null, { validators: [Validators.required] }),
         date: new FormControl<string>(new Date().toISOString().slice(0, 10), { nonNullable: true, validators: [Validators.required] }),
         time: new FormControl<string>('08:00', { nonNullable: true, validators: [Validators.required] }),
         droneId: new FormControl<number | null>(null, { validators: [Validators.required] }),
+        nozzleId: new FormControl<number | null>(1, { validators: [Validators.required, Validators.min(1)] }),
         agrochemicalId: new FormControl<number | null>(null, { validators: [Validators.required] }),
         sprayRate: new FormControl<number | null>(2.0, { validators: [Validators.required, Validators.min(0.1)] }),
         flightHeight: new FormControl<number | null>(3, { validators: [Validators.min(1)] }),
@@ -106,11 +134,12 @@ export class MissionForm implements OnInit {
      */
     private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.value });
 
-    /** Parcels filtered by selected farm */
+    /** Parcels filtered by selected farm, excluding parcels with an active mission. */
     readonly filteredParcels = computed(() => {
         const farmId = this.formValue().farmId;
-        if (!farmId) return this.parcels();
-        return this.parcels().filter(p => Number(p.farmId) === Number(farmId));
+        const freeParcels = this.parcels().filter(p => !this.occupiedParcelIds().has(p.id));
+        if (!farmId) return freeParcels;
+        return freeParcels.filter(p => Number(p.farmId) === Number(farmId));
     });
 
     /** Selected farm model */
@@ -149,6 +178,31 @@ export class MissionForm implements OnInit {
         return this.agrochemicals().find(a => Number(a.id) === Number(agroId)) ?? null;
     });
 
+    /** Weather at the selected parcel, shown in the mission summary (CL-001 / CL-002). */
+    readonly weather = signal<WeatherCondition | null>(null);
+    readonly weatherLoading = signal(false);
+    readonly weatherFailed = signal(false);
+
+    /** Requests the weather at the center of the selected parcel. */
+    showWeather(): void {
+        const parcel = this.selectedParcel();
+        if (!parcel) return;
+        const {latitude, longitude} = parcel.centroid();
+        this.weatherLoading.set(true);
+        this.weatherFailed.set(false);
+        this.weatherService.getWeatherAt(latitude, longitude, parcel.name).subscribe({
+            next: condition => {
+                this.weather.set(condition);
+                this.weatherLoading.set(false);
+            },
+            error: () => {
+                this.weather.set(null);
+                this.weatherFailed.set(true);
+                this.weatherLoading.set(false);
+            }
+        });
+    }
+
     /** Formatted date & time string for summary */
     readonly summaryDateTime = computed(() => {
         const date = this.formValue().date;
@@ -162,7 +216,7 @@ export class MissionForm implements OnInit {
         const step = this.activeStep();
         const value = this.formValue();
         if (step === 1) return Boolean(value.farmId && value.parcelId);
-        if (step === 2) return Boolean(value.date && value.time && this.selectedDrone()?.canBeAssignedToMission());
+        if (step === 2) return Boolean(value.date && value.time && value.nozzleId && this.selectedDrone()?.canBeAssignedToMission());
         if (step === 3) return Boolean(value.agrochemicalId && this.form.controls.sprayRate.valid);
         return true;
     });
@@ -171,6 +225,7 @@ export class MissionForm implements OnInit {
         this.route.params.subscribe(params => {
             this.missionId = params['id'] ? +params['id'] : null;
             this.isEdit = !!this.missionId;
+            this.editingMissionId.set(this.isEdit ? this.missionId : null);
 
             if (this.isEdit && this.missionId) {
                 const mission = this.store.getMissionById(this.missionId)();
@@ -203,11 +258,13 @@ export class MissionForm implements OnInit {
         const timeStr = `${pad(reqDate.getHours())}:${pad(reqDate.getMinutes())}`;
 
         this.form.patchValue({
+            title: mission.title,
             farmId: parcel?.farmId ?? null,
             parcelId: mission.parcelId,
             date: dateStr,
             time: timeStr,
             droneId: mission.droneId,
+            nozzleId: mission.nozzleId ?? 1,
             agrochemicalId: mission.agrochemicalId,
             flightHeight: mission.flightHeight ?? 3,
             flightSpeed: mission.flightSpeed ?? 5,
@@ -217,20 +274,32 @@ export class MissionForm implements OnInit {
     }
 
     private initializeNewDefaults(): void {
-        // Auto-select first farm and parcel if available
+        // Auto-select the first farm that still has a free parcel.
         if (this.farms().length > 0 && !this.form.get('farmId')?.value) {
-            const firstFarm = this.farms()[0];
+            const freeParcels = this.parcels().filter(p => !this.occupiedParcelIds().has(p.id));
+            const firstFarm = this.farms().find(farm =>
+                freeParcels.some(p => Number(p.farmId) === Number(farm.id))) ?? this.farms()[0];
             this.form.get('farmId')?.setValue(firstFarm.id);
 
-            const parcelsOfFarm = this.parcels().filter(p => Number(p.farmId) === Number(firstFarm.id));
+            const parcelsOfFarm = freeParcels.filter(p => Number(p.farmId) === Number(firstFarm.id));
             if (parcelsOfFarm.length > 0) {
                 this.form.get('parcelId')?.setValue(parcelsOfFarm[0].id);
+                if (!this.form.get('title')?.value) {
+                    this.form.get('title')?.setValue(`Misión - ${parcelsOfFarm[0].name}`);
+                }
             }
         }
 
-        // Auto-select first drone if available
+        // Show the weather of the auto-selected parcel in the summary (CL-001 / CL-002).
+        this.showWeather();
+
+        // Auto-select first drone if available and reuse the nozzle installed on it.
         if (this.availableDrones().length > 0 && !this.form.get('droneId')?.value) {
-            this.form.get('droneId')?.setValue(this.availableDrones()[0].id);
+            const firstDrone = this.availableDrones()[0];
+            this.form.get('droneId')?.setValue(firstDrone.id);
+            if (firstDrone.nozzleId) {
+                this.form.get('nozzleId')?.setValue(firstDrone.nozzleId);
+            }
         }
 
         // Auto-select first agrochemical if available
@@ -241,11 +310,32 @@ export class MissionForm implements OnInit {
 
     onFarmChange(): void {
         const farmId = this.form.get('farmId')?.value;
-        const matchingParcels = this.parcels().filter(p => Number(p.farmId) === Number(farmId));
+        const matchingParcels = this.parcels().filter(p =>
+            Number(p.farmId) === Number(farmId) && !this.occupiedParcelIds().has(p.id));
         if (matchingParcels.length > 0) {
             this.form.get('parcelId')?.setValue(matchingParcels[0].id);
+            this.onParcelChange();
         } else {
             this.form.get('parcelId')?.setValue(null);
+        }
+    }
+
+    /** Suggests a title from the selected parcel when the user has not written one. */
+    onParcelChange(): void {
+        const parcelId = Number(this.form.get('parcelId')?.value);
+        const parcel = this.parcels().find(p => Number(p.id) === parcelId);
+        if (parcel && !this.form.get('title')?.value?.trim()) {
+            this.form.get('title')?.setValue(`Misión - ${parcel.name}`);
+        }
+        this.showWeather();
+    }
+
+    /** Uses the nozzle currently installed on the selected drone. */
+    onDroneChange(): void {
+        const droneId = Number(this.form.get('droneId')?.value);
+        const drone = this.drones().find(d => Number(d.id) === droneId);
+        if (drone?.nozzleId) {
+            this.form.get('nozzleId')?.setValue(drone.nozzleId);
         }
     }
 
@@ -286,13 +376,43 @@ export class MissionForm implements OnInit {
         this.saving.set(true);
         this.feedbackMessage.set('');
 
+        // Refresh the live mission / drone lists so the "occupied" guards work even while
+        // the API streams are still loading.
+        this.store.reloadMissions();
+        this.droneStore.reloadDrones();
+
         const val = this.form.value;
+        const parcelId = Number(val.parcelId);
+        const droneId = Number(val.droneId);
+
+        // Guard against a stale default selected before the active missions/drones finished loading.
+        const missions = Array.from(this.store.missions());
+        const active = missions.filter(mission =>
+            mission.status === MissionStatus.SCHEDULED || mission.status === MissionStatus.IN_PROGRESS);
+        const occupiedParcels = new Set(active.map(mission => mission.parcelId));
+        const activeDrones = active.map(mission => mission.droneId);
+        const occupiedDrones = new Set(activeDrones.filter(id => id !== droneId));
+
+        if (occupiedParcels.has(parcelId)) {
+            this.feedbackMessage.set('La parcela seleccionada ya tiene una misión activa. Elige otra parcela.');
+            this.saving.set(false);
+            return;
+        }
+        if (occupiedDrones.has(droneId)) {
+            this.feedbackMessage.set('El dron seleccionado ya está asignado a una misión activa. Elige otro dron.');
+            this.saving.set(false);
+            return;
+        }
+
         const dateTimeStr = `${val.date}T${val.time || '08:00'}:00`;
-        const requestedDate = new Date(dateTimeStr);
+        const scheduledAt = new Date(dateTimeStr);
+        const parcel = this.selectedParcel();
+        const title = (val.title ?? '').trim() || `Misión - ${parcel?.name ?? `lote ${val.parcelId}`}`;
+        const nozzleId = Number(val.nozzleId) || this.selectedDrone()?.nozzleId || 1;
 
         const mission = new Mission(
             this.missionId ?? 0,
-            requestedDate,
+            scheduledAt,
             Number(val.parcelId),
             Number(val.agrochemicalId),
             Number(val.droneId),
@@ -301,19 +421,54 @@ export class MissionForm implements OnInit {
             val.flightSpeed ? Number(val.flightSpeed) : 5,
             val.sprayRate ? Number(val.sprayRate) : 2.0,
             Number(val.overlap ?? 20), // ?? keeps a valid 0; only an empty value becomes 20
-            MissionStatus.PLANNED
+            MissionStatus.SCHEDULED
         );
+        mission.title = title;
+        mission.description = val.notes?.trim() || null;
+        mission.nozzleId = nozzleId;
+        mission.scheduledAt = scheduledAt;
 
-        try {
-            if (this.isEdit) {
-                this.store.updateMission(mission);
-            } else {
-                this.store.addMission(mission);
-            }
+        if (this.isEdit) {
+            this.store.updateMission(mission);
             this.router.navigate(['flight-operations/missions']).then();
-        } catch (error: any) {
-            this.feedbackMessage.set(error?.message || 'Error al guardar la misión.');
-            this.saving.set(false);
+            return;
         }
+
+        // Business rule (CL-002): a mission cannot be created when blocking weather alerts exist.
+        if (!parcel) {
+            this.feedbackMessage.set('No se pudo determinar la ubicación de la parcela para revisar el clima.');
+            this.saving.set(false);
+            return;
+        }
+        const {latitude, longitude} = parcel.centroid();
+        this.weatherService.getWeatherAt(latitude, longitude, parcel.name).subscribe({
+            next: weather => {
+                const alerts = blockingAlerts(weather);
+                if (alerts.length > 0) {
+                    this.feedbackMessage.set(alerts[0].message);
+                    this.saving.set(false);
+                    return;
+                }
+                this.sendMission(mission);
+            },
+            error: () => {
+                this.feedbackMessage.set('No se pudo verificar las condiciones climáticas. No se creo la mision.');
+                this.saving.set(false);
+            }
+        });
+    }
+
+    private sendMission(mission: Mission): void {
+        this.store.addMission(mission).subscribe({
+            next: () => {
+                this.saving.set(false);
+                this.router.navigate(['flight-operations/missions']).then();
+            },
+            error: (error: Error) => {
+                // Keep the form open so the message from the backend (409, validation, etc.) is visible.
+                this.feedbackMessage.set(error?.message || 'Error al guardar la misión.');
+                this.saving.set(false);
+            }
+        });
     }
 }

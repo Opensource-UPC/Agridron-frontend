@@ -56,7 +56,11 @@ export class MissionList {
         const query = this.searchQuery().trim().toLowerCase();
 
         if (filter !== 'ALL') {
-            list = list.filter(m => m.status === filter);
+            // SCHEDULED is the backend name for a mission that has not started yet,
+            // so it belongs to the "Planned" filter of the UI.
+            list = filter === 'PLANNED'
+                ? list.filter(m => m.status === MissionStatus.PLANNED || m.status === MissionStatus.SCHEDULED)
+                : list.filter(m => m.status === filter);
         }
 
         if (query) {
@@ -77,7 +81,7 @@ export class MissionList {
         const missions = this.store.missions();
         return {
             all: missions.length,
-            planned: missions.filter(m => m.status === MissionStatus.PLANNED).length,
+            planned: missions.filter(m => m.status === MissionStatus.PLANNED || m.status === MissionStatus.SCHEDULED).length,
             inProgress: missions.filter(m => m.status === MissionStatus.IN_PROGRESS).length,
             completed: missions.filter(m => m.status === MissionStatus.COMPLETED).length,
             paused: missions.filter(m => m.status === MissionStatus.PAUSED).length
