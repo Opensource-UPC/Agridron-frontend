@@ -1,83 +1,87 @@
-import { UserRole} from "./user-role.enum";
-import {email} from "@angular/forms/signals";
+import {BaseEntity} from '../../../shared/domain/model/base-entity';
+import {UserRole} from './user-role.enum';
 
 /**
- * User domain entity representing an authenticated user.
+ * Represents an authenticated account in the IAM domain model.
  */
+export class User implements BaseEntity {
+  #id: number;
+  #username: string;
+  #email: string;
+  #role: UserRole;
 
-export class User {
-    #id!: number | null;
-    #username!: string;
-    #email!: string;
-    #password!: string;
-    #role!: UserRole;
+  /**
+   * Creates a new user entity.
+   * @param props - Initialization values.
+   */
+  constructor(props: { id: number; username: string; email: string; role: UserRole }) {
+    this.#id = props.id;
+    this.#username = props.username;
+    this.#email = props.email;
+    this.#role = props.role;
+  }
 
-    constructor(id: number | null, username: string, email: string ,password: string, role: UserRole) {
-        this.#id = id;
-        this.#username = username;
-        this.#email = email;
-        this.#password = password;
-        this.#role = role;
-    }
+  /**
+   * Gets the ID of the user.
+   * @returns The ID.
+   */
+  get id(): number {
+    return this.#id;
+  }
 
+  /**
+   * Sets the ID of the user.
+   * @param value The new ID.
+   */
+  set id(value: number) {
+    this.#id = value;
+  }
 
-    get id(): number | null {
-        return this.#id;
-    }
+  /**
+   * Gets the username of the user.
+   * @returns The username.
+   */
+  get username(): string {
+    return this.#username;
+  }
 
-    set id(value: number | null) {
-        this.#id = value;
-    }
+  /**
+   * Sets the username of the user.
+   * @param value The new username.
+   */
+  set username(value: string) {
+    this.#username = value;
+  }
 
-    get username(): string {
-        return this.#username;
-    }
+  /**
+   * Gets the email of the user.
+   * @returns The email.
+   */
+  get email(): string {
+    return this.#email;
+  }
 
-    set username(value: string) {
-        this.#username = value;
-    }
+  /**
+   * Sets the email of the user.
+   * @param value The new email.
+   */
+  set email(value: string) {
+    this.#email = value;
+  }
 
-    get email(): string {
-        return this.#email;
-    }
+  /**
+   * Gets the role of the user.
+   * @returns The role.
+   */
+  get role(): UserRole {
+    return this.#role;
+  }
 
-    set email(value: string) {
-        this.#email = value;
-    }
-
-    get password(): string {
-        return this.#password;
-    }
-
-    set password(value: string) {
-        this.#password = value;
-    }
-
-    get role(): UserRole {
-        return this.#role;
-    }
-
-    set role(value: UserRole) {
-        this.#role = value;
-    }
-
-    /**
-     * Domain behavior methods from class diagram
-     */
-    signUp():void{
-
-    }
-
-    authenticate():boolean {
-    return this.#id !== null && this.#username.length > 0 && this.#password.length > 0;
-    }
-
-    updateProfile(username?: string, email?: string, password?: string):void{
-        if (username) this.#username = username;
-        if (email) this.#email = email;
-    }
-
-    hasRole(role: UserRole):boolean{
-        return this.#role === role;
-    }
+  /**
+   * Sets the role of the user.
+   * @param value The new role.
+   */
+  set role(value: UserRole) {
+    this.#role = value;
+  }
 }

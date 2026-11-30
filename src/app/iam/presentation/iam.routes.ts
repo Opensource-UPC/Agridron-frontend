@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authenticationGuard, guestGuard } from '../application/authentication.guard';
+import { guestGuard, iamGuard } from '../infrastructure/iam.guard';
 
 export const iamRoutes: Routes = [
     {
@@ -21,7 +21,7 @@ export const iamRoutes: Routes = [
     },
     {
         path: 'profile',
-        canActivate: [authenticationGuard],
+        canActivate: [iamGuard],
         loadComponent: () =>
             import('./components/user-profile/user-profile').then(m => m.UserProfile)
     }
