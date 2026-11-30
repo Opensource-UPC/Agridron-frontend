@@ -1,10 +1,13 @@
 /**
- * Request body sent to POST /api/v1/users to register a new user.
- * Roles use the backend names, for example ROLE_FARMER or ROLE_OPERATOR.
+ * Resource payload sent to the sign-up endpoint.
  */
 export interface SignUpRequest {
-    username: string;
-    email: string;
-    password: string;
-    roles: string[];
+  /** Username for the new account. */
+  username: string;
+  /** Email for the new account. */
+  email: string;
+  /** Raw password for the new account. */
+  password: string;
+  /** Backend role names for the new account, for example ROLE_FARMER. */
+  roles: string[];
 }

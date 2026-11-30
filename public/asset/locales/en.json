@@ -748,7 +748,11 @@
     "status": "Operational status",
     "lastService": "Last maintenance",
     "notFound": "Drone not found",
-    "edit": "Edit drone"
+    "edit": "Edit drone",
+    "delete": "Delete drone",
+    "deleteTitle": "Delete drone",
+    "deleteConfirm": "The drone will be deleted together with its maintenance and incident history, and its nozzle will return to the warehouse. Do you want to continue?",
+    "cancel": "Cancel"
   },
   "droneForm": {
     "title": "Edit drone",

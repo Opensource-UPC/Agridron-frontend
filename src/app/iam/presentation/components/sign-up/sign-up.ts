@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -10,7 +10,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TranslatePipe } from '@ngx-translate/core';
 import { FooterContent } from '../../../../shared/presentation/components/footer-content/footer-content';
-import { AuthenticationService } from '../../../application/authentication.service';
+import { IamStore } from '../../../application/iam.store';
 import { SignUpCommand } from '../../../domain/model/sign-up.command';
 import { UserRole } from '../../../domain/model/user-role.enum';
 
@@ -35,7 +35,8 @@ import { UserRole } from '../../../domain/model/user-role.enum';
 })
 export class SignUp {
   private readonly fb = inject(FormBuilder);
-  readonly authService = inject(AuthenticationService);
+  private readonly router = inject(Router);
+  readonly store = inject(IamStore);
 
   hidePassword = true;
 
@@ -57,8 +58,13 @@ export class SignUp {
 
     const { username, email, password, role } = this.form.getRawValue();
     if (username && email && password && role) {
-      const command = new SignUpCommand(username, email, password, role);
-      this.authService.signUp(command);
+      const command = new SignUpCommand({
+        username: username,
+        email: email,
+        password: password,
+        role: role
+      });
+      this.store.signUp(command, this.router);
     }
   }
 }

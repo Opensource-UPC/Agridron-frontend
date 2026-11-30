@@ -7,6 +7,10 @@
     margin: 0 var(--agd-space-1) var(--agd-space-1) 0;
 }
 
+.drone-detail > button.detail-delete:not(:disabled) {
+    color: var(--agd-color-error);
+}
+
 .drone-detail h2 {
     margin: var(--agd-space-2) 0 var(--agd-space-3);
     font-size: var(--agd-font-size-view-title);

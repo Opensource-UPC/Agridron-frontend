@@ -32,4 +32,24 @@ export class MaintenanceRecordsApiEndpoint extends BaseApiEndpoint<MaintenanceRe
             catchError(this.handleError('Failed to create maintenance record'))
         );
     }
+
+    /**
+     * Registra un mantenimiento (DR-005). Si es preventivo, el backend también actualiza las
+     * fechas de servicio del dron y reinicia sus horas de vuelo en la misma operación.
+     * @param record - Mantenimiento a registrar.
+     * @param nextMaintenanceDate - Próximo servicio; solo se usa en el preventivo.
+     * @returns Stream con el registro creado.
+     */
+    register(record: MaintenanceRecord, nextMaintenanceDate: string | null): Observable<MaintenanceRecord> {
+        const {id, ...resource} = this.assembler.toResourceFromEntity(record);
+        const body = {
+            ...resource,
+            nextMaintenanceDate: nextMaintenanceDate
+        };
+
+        return this.http.post<MaintenanceRecordResource>(this.endpointUrl, body).pipe(
+            map(created => this.assembler.toEntityFromResource(created)),
+            catchError(this.handleError('Failed to register maintenance'))
+        );
+    }
 }

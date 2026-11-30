@@ -7,6 +7,7 @@ import {HttpClient} from '@angular/common/http';
 import {Observable} from 'rxjs';
 import {catchError, map} from 'rxjs/operators';
 import {environment} from '../../../environments/environment';
+import {NozzleState} from '../domain/model/nozzle.entity';
 
 /**
  * Endpoint client for dron CRUD operations.
@@ -29,6 +30,27 @@ export class DronApiEndpoint extends BaseApiEndpoint<Drone, DroneResource, Drone
         return this.http.post<DroneResource>(this.endpointUrl, resource).pipe(
             map(created => this.assembler.toEntityFromResource(created)),
             catchError(this.handleError('Failed to create drone'))
+        );
+    }
+
+    /**
+     * Cambia la boquilla del dron (DR-004). El backend descuenta una unidad de la boquilla
+     * nueva y devuelve la retirada a bodega en una sola operación.
+     * @param droneId - Dron al que se le cambia la boquilla.
+     * @param nozzleId - Boquilla nueva.
+     * @param retiredState - Estado en el que vuelve a bodega la boquilla retirada.
+     * @returns Stream con el dron actualizado.
+     */
+    changeNozzle(droneId: number, nozzleId: number, retiredState: NozzleState): Observable<Drone> {
+        const url = `${this.endpointUrl}/${droneId}/nozzle`;
+        const body = {
+            nozzleId: nozzleId,
+            retiredState: retiredState
+        };
+
+        return this.http.put<DroneResource>(url, body).pipe(
+            map(updated => this.assembler.toEntityFromResource(updated)),
+            catchError(this.handleError('Failed to change the drone nozzle'))
         );
     }
 

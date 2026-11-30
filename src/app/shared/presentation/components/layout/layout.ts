@@ -6,7 +6,7 @@ import {filter, map} from 'rxjs/operators';
 import {HeaderContent} from '../header-content/header-content';
 import {FooterContent} from '../footer-content/footer-content';
 import {SideNav} from '../side-nav/side-nav';
-import {AuthenticationService} from '../../../../iam/application/authentication.service';
+import {IamStore} from '../../../../iam/application/iam.store';
 
 
 @Component({
@@ -20,7 +20,7 @@ export class Layout {
   /**
    * Indicates if there is an active session; the side navigation is only shown when signed in.
    */
-  readonly isAuthenticated = inject(AuthenticationService).isAuthenticated;
+  readonly isAuthenticated = inject(IamStore).isSignedIn;
 
   private readonly router = inject(Router);
 

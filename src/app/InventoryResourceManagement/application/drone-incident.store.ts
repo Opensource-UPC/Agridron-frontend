@@ -2,15 +2,13 @@ import {computed, DestroyRef, inject, Injectable, Signal, signal} from '@angular
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {HttpClient} from '@angular/common/http';
 import {TranslateService} from '@ngx-translate/core';
-import {Observable, catchError, defer, finalize, map, retry, switchMap, tap, throwError} from 'rxjs';
+import {Observable, catchError, defer, finalize, retry, tap, throwError} from 'rxjs';
 import {translatedError} from './Translate-error';
 import {DroneStore} from './dron-store';
 import {MaintenanceRecordStore} from './maintenance-record.store';
-import {MaintenanceRecord} from '../domain/model/maintance-records.entity';
 import {Drone} from '../domain/model/drone.entity';
 import {DroneStatus} from '../domain/model/drone-status';
-import {DroneIncident, IncidentStatus} from '../domain/model/drone-incident.entity';
-import {todayIso} from '../domain/model/local-date';
+import {DroneIncident} from '../domain/model/drone-incident.entity';
 import {DroneIncidentApiEndpoint} from '../infrastructure/drone-incident-api-endpoint';
 
 /** Datos que pide el diálogo de reparación. */
@@ -59,105 +57,62 @@ export class DroneIncidentStore {
             .sort((a, b) => (b.resolvedAt ?? '').localeCompare(a.resolvedAt ?? '')));
 
     /**
-     * Reporta una falla: crea el incidente pendiente y pasa el dron a fuera de servicio.
-     * Si falla el segundo paso, se deshace el incidente recién creado.
+     * Reporta una falla (DR-006). El backend crea el incidente pendiente y pasa el dron a
+     * fuera de servicio en una sola operación. Después se recargan los drones.
      */
     reportIncident = (drone: Drone, description: string): Observable<DroneIncident> => {
-        let created: DroneIncident | null = null;
-
         return defer(() => {
             this.loadingSignal.set(true);
             this.errorSignal.set(null);
 
-            if (drone.status === DroneStatus.OUT_OF_SERVICE) throw new Error('Drone is already out of service');
+            if (drone.status === DroneStatus.OUT_OF_SERVICE) {
+                throw new Error('Drone is already out of service');
+            }
             if (this.incidents().some(i => i.droneId === drone.id && i.pending)) {
                 throw new Error('Drone already has a pending incident');
             }
 
-            return this.endpoint.create(new DroneIncident(
-                0, drone.id, description, todayIso(), null, IncidentStatus.REPORTED, null));
+            return this.endpoint.report(drone.id, description);
         }).pipe(
             tap(saved => {
-                created = saved;
                 this.incidentsSignal.update(list => [...list, saved]);
+                this.droneStore.reloadDrones();
             }),
-            switchMap(saved => this.droneStore
-                .updateDrone(drone.withStatus(DroneStatus.OUT_OF_SERVICE))
-                .pipe(map(() => saved))),
-            catchError(err => this.rollbackReport(created, err)),
+            catchError(err => {
+                this.setError(err, 'errors.incident.report');
+                return throwError(() => err);
+            }),
             finalize(() => this.loadingSignal.set(false))
         );
     };
 
     /**
-     * Registra la reparación de un incidente pendiente, en tres pasos:
-     * 1) crea el mantenimiento correctivo, 2) cierra el incidente enlazándolo con ese
-     * mantenimiento y 3) devuelve el dron a disponible.
-     * Si un paso falla, se deshacen los anteriores.
+     * Registra la reparación de un incidente pendiente (DR-006). El backend crea el
+     * mantenimiento correctivo, cierra el incidente y devuelve el dron a disponible en una
+     * sola operación. Después se recargan los mantenimientos y los drones.
      */
-    registerRepair = (
-        incident: DroneIncident,
-        drone: Drone,
-        repair: RepairData
-    ): Observable<DroneIncident> => {
-        let record: MaintenanceRecord | null = null;
-        let incidentSaved = false;
-
+    registerRepair = (incident: DroneIncident, repair: RepairData): Observable<DroneIncident> => {
         return defer(() => {
             this.loadingSignal.set(true);
             this.errorSignal.set(null);
 
-            if (!incident.pending) throw new Error('Incident is not pending');
+            if (!incident.pending) {
+                throw new Error('Incident is not pending');
+            }
 
-            return this.recordStore.registerMaintenance(
-                new MaintenanceRecord(0, drone.id, repair.date, 'corrective',
-                    repair.description, repair.technician),
-                drone,
-                null
-            );
+            return this.endpoint.repair(incident.id, repair.date, repair.description, repair.technician);
         }).pipe(
-            tap(saved => record = saved),
-            switchMap(saved => this.endpoint.update(
-                incident.withResolution(repair.date, saved.id), incident.id)),
             tap(resolved => {
-                incidentSaved = true;
                 this.incidentsSignal.update(list => list.map(i => i.id === resolved.id ? resolved : i));
+                this.recordStore.reloadRecords();
+                this.droneStore.reloadDrones();
             }),
-            switchMap(resolved => this.droneStore
-                .updateDrone(drone.withStatus(DroneStatus.AVAILABLE))
-                .pipe(map(() => resolved))),
-            catchError(err => this.rollbackRepair(incident, record, incidentSaved, err)),
+            catchError(err => {
+                this.setError(err, 'errors.incident.repair');
+                return throwError(() => err);
+            }),
             finalize(() => this.loadingSignal.set(false))
         );
-    };
-
-    /** Deshace los pasos de la reparación que ya se guardaron, y relanza el error. */
-    private rollbackRepair = (
-        original: DroneIncident,
-        record: MaintenanceRecord | null,
-        incidentSaved: boolean,
-        err: unknown
-    ): Observable<never> => {
-        if (incidentSaved) {
-            this.incidentsSignal.update(list => list.map(i => i.id === original.id ? original : i));
-            this.endpoint.update(original, original.id).subscribe({error: () => {}});
-        }
-        if (record) {
-            this.recordStore.deleteRecord(record.id);
-        }
-        this.setError(err, 'errors.incident.repair');
-        return throwError(() => err);
-    };
-
-    /** Deshace el incidente ya guardado cuando falla un paso posterior, y relanza el error. */
-    private rollbackReport = (created: DroneIncident | null, err: unknown): Observable<never> => {
-        if (created) {
-            const id = created.id;
-            this.incidentsSignal.update(list => list.filter(i => i.id !== id));
-            this.endpoint.delete(id).subscribe({error: () => {}});
-        }
-        this.setError(err, 'errors.incident.report');
-        return throwError(() => err);
     };
 
     private load = (): void => {

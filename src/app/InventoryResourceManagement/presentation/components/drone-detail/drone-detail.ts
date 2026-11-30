@@ -6,8 +6,9 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatCardModule} from '@angular/material/card';
 import {MatDialog} from '@angular/material/dialog';
 import {MatIconModule} from '@angular/material/icon';
-import {TranslatePipe} from '@ngx-translate/core';
+import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {DroneStore} from '../../../application/dron-store';
+import {ConfirmDialogService} from '../../../../shared/presentation/components/confirm-dialog/confirm-dialog.service';
 import {DroneIncidentStore} from '../../../application/drone-incident.store';
 import {DroneStatus} from '../../../domain/model/drone-status';
 import {NozzleTypeLabel} from '../nozzle-type-label/nozzle-type-label';
@@ -41,6 +42,8 @@ export class DroneDetail {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly translate = inject(TranslateService);
 
   readonly droneId = Number(
       this.route.snapshot.paramMap.get('id')
@@ -60,6 +63,9 @@ export class DroneDetail {
 
   /** Un dron en vuelo no puede cambiar de boquilla. */
   readonly canChangeNozzle = computed(() => this.drone()?.status !== DroneStatus.IN_FLIGHT);
+
+  /** Un dron en vuelo no se puede eliminar. */
+  readonly canDelete = computed(() => !!this.drone() && this.drone()?.status !== DroneStatus.IN_FLIGHT);
 
   /** Incidente pendiente de reparación de este dron y su historial de fallas ya reparadas (DR-006). */
   readonly pendingIncident = this.incidentStore.getPendingIncident(this.droneId);
@@ -81,6 +87,32 @@ export class DroneDetail {
 
   editDrone() :void{
     this.router.navigate(['/drones', this.droneId , 'edit']);
+  }
+
+  /**
+   * Eliminar dron: pide confirmación y, si el backend lo da de baja, vuelve a la lista.
+   * Su boquilla vuelve a bodega y su historial se elimina con él.
+   */
+  deleteDrone(): void {
+    this.confirmDialog.confirm({
+      title: this.translate.instant('detail.deleteTitle'),
+      message: this.translate.instant('detail.deleteConfirm'),
+      confirmLabel: this.translate.instant('detail.delete'),
+      cancelLabel: this.translate.instant('detail.cancel')
+    })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(confirmed => {
+          if (!confirmed) {
+            return;
+          }
+          this.store
+              .deleteDrone(this.droneId)
+              .pipe(takeUntilDestroyed(this.destroyRef))
+              .subscribe({
+                next: () => this.goBack(),
+                error: () => {}
+              });
+        });
   }
 
   /** Cambiar boquilla: abre el diálogo y, al confirmar, actualiza dron y stock. */
@@ -138,7 +170,7 @@ export class DroneDetail {
         .subscribe(result => {
           if (!result) return;
           this.incidentStore
-              .registerRepair(incident, drone, result)
+              .registerRepair(incident, result)
               .pipe(takeUntilDestroyed(this.destroyRef))
               .subscribe({error: () => {}}); // el store guarda el error y esta pantalla lo muestra
         });

@@ -75,7 +75,6 @@ export class MaintenancePage {
           this.recordStore.registerMaintenance(
               new MaintenanceRecord(0, drone.id, result.date, result.type,
                   result.description, result.technician),
-              drone,
               result.nextMaintenanceDate
           )
               .pipe(takeUntilDestroyed(this.destroyRef))

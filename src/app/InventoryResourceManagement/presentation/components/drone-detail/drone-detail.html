@@ -11,6 +11,16 @@
         {{ 'detail.edit' | translate }}
     </button>
 
+    <button
+        mat-stroked-button
+        type="button"
+        class="detail-delete"
+        [disabled]="!canDelete()"
+        (click)="deleteDrone()">
+        <mat-icon>delete</mat-icon>
+        {{ 'detail.delete' | translate }}
+    </button>
+
     <h2>{{ 'detail.title' | translate }}</h2>
 
     @if (error() && drone()) {
