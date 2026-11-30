@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
@@ -8,7 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TranslatePipe } from '@ngx-translate/core';
 import { FooterContent } from '../../../../shared/presentation/components/footer-content/footer-content';
-import { AuthenticationService } from '../../../application/authentication.service';
+import { IamStore } from '../../../application/iam.store';
 import { SignInCommand } from '../../../domain/model/sign-in.command';
 
 @Component({
@@ -30,7 +30,8 @@ import { SignInCommand } from '../../../domain/model/sign-in.command';
 })
 export class SignIn {
   private readonly fb = inject(FormBuilder);
-  readonly authService = inject(AuthenticationService);
+  private readonly router = inject(Router);
+  readonly store = inject(IamStore);
 
   hidePassword = true;
 
@@ -47,8 +48,11 @@ export class SignIn {
 
     const { username, password } = this.form.getRawValue();
     if (username && password) {
-      const command = new SignInCommand(username, password);
-      this.authService.signIn(command);
+      const command = new SignInCommand({
+        username: username,
+        password: password
+      });
+      this.store.signIn(command, this.router);
     }
   }
 }

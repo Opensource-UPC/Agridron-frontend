@@ -4,7 +4,7 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatCardModule} from '@angular/material/card';
 import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
-import {AuthenticationService} from '../../../../iam/application/authentication.service';
+import {IamStore} from '../../../../iam/application/iam.store';
 import {WeatherWidget} from '../../components/weather-widget/weather-widget';
 import {WeatherSimulator} from '../../components/weather-simulator/weather-simulator';
 import {environment} from '../../../../../environments/environment';
@@ -22,7 +22,7 @@ import {FumigationAreaStore} from '../../../../fieldManagement/application/fumig
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class Home {
-  private readonly authService = inject(AuthenticationService);
+  private readonly iamStore = inject(IamStore);
   private readonly farmStore = inject(FarmStore);
   private readonly parcelStore = inject(ParcelStore);
   private readonly cropStore = inject(CropStore);
@@ -46,7 +46,7 @@ export class Home {
     });
   }
 
-  readonly currentUser = this.authService.currentUser;
+  readonly currentUser = this.iamStore.currentUser;
 
   readonly username = computed(() => this.currentUser()?.username ?? '');
 

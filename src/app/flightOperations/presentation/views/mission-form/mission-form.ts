@@ -17,7 +17,7 @@ import {CropStore} from '../../../../fieldManagement/application/crop.store';
 import {DroneStore} from '../../../../InventoryResourceManagement/application/dron-store';
 import {FumigationAreaStore} from '../../../../fieldManagement/application/fumigation-area.store';
 import {AgrochemicalStore} from '../../../application/agrochemical.store';
-import {AuthenticationService} from '../../../../iam/application/authentication.service';
+import {IamStore} from '../../../../iam/application/iam.store';
 import {Mission} from '../../../domain/model/mission.entity';
 import {MissionStatus} from '../../../domain/model/mission-status.enum';
 import {DroneStatus} from '../../../../InventoryResourceManagement/domain/model/drone-status';
@@ -52,7 +52,7 @@ export class MissionForm implements OnInit {
     private readonly route = inject(ActivatedRoute);
     private readonly router = inject(Router);
     private readonly store = inject(MissionStore);
-    private readonly auth = inject(AuthenticationService);
+    private readonly iamStore = inject(IamStore);
     private readonly weatherService = inject(WeatherService);
     private readonly farmStore = inject(FarmStore);
     private readonly parcelStore = inject(ParcelStore);
@@ -429,7 +429,7 @@ export class MissionForm implements OnInit {
             Number(val.parcelId),
             Number(val.agrochemicalId),
             Number(val.droneId),
-            this.auth.currentUser()?.id ?? 1,
+            this.iamStore.currentUserId() ?? 1,
             val.flightHeight ? Number(val.flightHeight) : 3,
             val.flightSpeed ? Number(val.flightSpeed) : 5,
             val.sprayRate ? Number(val.sprayRate) : 2.0,
